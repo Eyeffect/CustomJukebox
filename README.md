@@ -87,6 +87,47 @@ A tape is recognised by its template id: `jbx_` + template id must be a track
 key of a file in the tracks folder. Vanilla tapes never match, so the mod does
 not touch them.
 
+### Tape state: the tape lives in the recorder
+
+A loaded tape is not copied and not hidden in a slot. It **leaves the
+inventory** and the recorder carries its identity:
+
+- the recorder item is tagged (`upd.Tag`, `jbx:<24 hex track key>`), the same
+  per-item field the game already stores and syncs in item descriptors;
+- the real tape item is detached on insert and kept alive in memory, so an
+  eject returns the very same item (same id, same flags) instead of a copy;
+- inserting a second tape returns the first one, then detaches the new one;
+- a recorder that arrives already stamped re-seats its tape on the deck, so a
+  recorder dropped mid-raid and picked up by another player still has a usable
+  tape that can be played and ejected;
+- when a stamped recorder and a tape of the same track are both in the
+  inventory (a profile saved with both, or a second copy of that track), the
+  inventory tape wins and the stamp is dropped, so an eject can never mint a
+  duplicate.
+
+The stamp is 28 characters: `jbx:` plus the 24 hex key. That is longer than the
+tag editor's own limit, but the limit only guards the editor: the tag field
+stores the name verbatim, the profile carries it as `upd.Tag.Name`, and the item
+descriptor hands it back unchanged. The mod writes the field directly and reads
+it back to confirm, so the deck never depends on the editor's rule.
+
+The stamp is the only state that outlives the raid. Nothing points back at the
+player who loaded the tape, so the recorder behaves like gear: drop it, trade
+it, insure it, and the tape goes with it. If the recorder is lost, the tape is
+lost with it.
+
+The implementation is a reconciler (`CassetteBay`) over the public vanilla
+state, `PlayerRecorderController._insertedTapes`, not a Harmony patch on the
+insert/eject handlers: those are `[InlinedInto]` the UI closures in this build
+and patches on them would silently never run. The reconciler runs four times a
+second, detaches/re-attaches items with the same container calls the inventory
+operations use, and raises the matching add/remove events so open grids and the
+recorder panel refresh immediately. Log lines: `tape left the inventory`,
+`released tape`, `seated stamped tape`.
+
+Tapes are only reconciled in raid for now. The stash-side recorder panel still
+follows the old model; it is the next piece to move onto the same state.
+
 The vanilla stash panel starts a study operation when a tape plays and leaves it
 running for the tape's whole duration, even after the panel is closed. While the
 panel is hidden its AudioSource is disabled, so every progress tick made the
@@ -228,11 +269,30 @@ When the recorder builds its tape list:
 [Jukebox] shadow tape ok id=<item> tapeId=jbx_<id> name='<locale key>'
 ```
 
+When a tape goes into the recorder and comes back out:
+
+```
+[Jukebox] cassette controller type=PlayerOwnerInventoryController
+[Jukebox] recorder <id> holds <track> (tape left the inventory)
+[Jukebox] recorder <id> holds <track> (returned <track>)
+[Jukebox] recorder <id> released tape <track>
+[Jukebox] recorder <id> seated stamped tape <track>
+[Jukebox] recorder <id> stamp <track> dropped: the tape is already in the inventory
+[Jukebox] recorder tag limit=<n>, stamp length=28, stored=full
+```
+
+`holds ... (tape left the inventory)` means the cassette was detached and the
+recorder was stamped; `released` means it is back in the inventory; `seated`
+means a recorder that arrived with a tape inside (previous raid, or picked up
+from another player) had its deck populated again; `stamp ... dropped` means the
+same track was already an inventory item, so the recorder was emptied instead of
+minting a second tape.
+
 `scanned` is the number of distinct items the list search walked. A line with
-`added=0` while a tape is playing is expected: that tape now sits in the
-recorder's slot, which the equipment scan does not descend into - vanilla does
-not list the inserted tape either. The first `FindTapes` of a session, made
-while the tape is still in a pocket or the stash, shows `added=1`.
+`added=0` while a tape is inside a recorder is expected: that tape is no longer
+an inventory item, so it is not listed. Vanilla does not list the inserted tape
+either. The first `FindTapes` of a session, made while the tape is still in a
+pocket or the stash, shows `added=1`.
 
 The first play after a game start logs `clip=<null>` even though the clip was
 already decoded and served (`cached=True`, full length): the vanilla raid call

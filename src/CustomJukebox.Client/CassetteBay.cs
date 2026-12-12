@@ -1,0 +1,631 @@
+using System;
+using System.Collections.Generic;
+
+using EFT;
+using EFT.InventoryLogic;
+
+namespace CustomJukebox.Client;
+
+/// <summary>
+/// Keeps the inventory and the recorder in agreement about which tape is inside
+/// a recorder.
+///
+/// Vanilla keeps the loaded tape in <c>PlayerRecorderController._insertedTapes</c>
+/// and leaves the item in the inventory. The jukebox instead takes the tape out
+/// of the inventory and stamps the recorder, so the tape physically travels with
+/// the recorder. This reconciler watches the public recorder state and moves
+/// items to match it:
+///
+/// - a tape inserted into a recorder is detached from the inventory,
+/// - inserting another tape returns the previous one,
+/// - ejecting returns the tape,
+/// - a recorder that arrives already stamped (dropped by another player, or
+///   carried over from the previous raid) re-seats its tape so it can be played
+///   and ejected normally.
+///
+/// The stamp is the only state that leaves the process, which is what keeps the
+/// model correct for a dropped recorder: nothing points back at the player who
+/// loaded it.
+/// </summary>
+internal static class CassetteBay
+{
+    private const float CheckInterval = 0.25f;
+
+    private static readonly List<Session> Sessions = new();
+
+    private static float _nextCheck;
+
+    private sealed class Track
+    {
+        /// <summary>Vanilla had a loaded entry for this recorder in this session.</summary>
+        public bool SeenLoaded;
+
+        /// <summary>The detached tape item, kept so an eject returns the same item.</summary>
+        public Item Held;
+    }
+
+    private sealed class Session
+    {
+        public PlayerRecorderController Controller;
+
+        public readonly Dictionary<string, Track> Tracks = new(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Remembers a controller whose recorder UI was opened.</summary>
+    internal static void Register(PlayerRecorderController controller)
+    {
+        try
+        {
+            if (controller == null)
+            {
+                return;
+            }
+
+            var pointer = controller.Pointer;
+            foreach (var session in Sessions)
+            {
+                if (session.Controller != null && session.Controller.Pointer == pointer)
+                {
+                    return;
+                }
+            }
+
+            Sessions.Add(new Session { Controller = controller });
+        }
+        catch (Exception ex)
+        {
+            Diag.Once($"[Jukebox] cassette register failed: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Runs before the recorder handler is built so a recorder that arrived with
+    /// a tape already inside shows it immediately, instead of an empty deck.
+    /// </summary>
+    internal static void Prepare(PlayerRecorderController controller, RecorderItem recorder)
+    {
+        try
+        {
+            Register(controller);
+
+            if (controller == null || recorder == null || !IsRaid(controller))
+            {
+                return;
+            }
+
+            var inserted = controller._insertedTapes;
+            if (inserted == null || HasEntry(inserted, recorder))
+            {
+                return;
+            }
+
+            var stamp = CassetteStamp.Read(recorder);
+            if (stamp == null)
+            {
+                return;
+            }
+
+            if (FindTapeByTrack(Collect(controller._controller), stamp) != null)
+            {
+                // The stamp and an inventory copy of the same tape cannot both
+                // be right; the copy wins so the deck never mints a duplicate.
+                CassetteStamp.Clear(recorder);
+                Diag.Always(
+                    $"[Jukebox] recorder {Short(recorder)} stamp {Short(stamp)} dropped: " +
+                    "the tape is already in the inventory");
+                return;
+            }
+
+            var shadow = TapeFactory.CreateShadow(stamp);
+            if (shadow == null)
+            {
+                return;
+            }
+
+            inserted[recorder] = shadow;
+
+            var track = GetTrack(controller, recorder);
+            if (track != null)
+            {
+                track.SeenLoaded = true;
+            }
+
+            Diag.Always($"[Jukebox] recorder {Short(recorder)} seated stamped tape {Short(stamp)}");
+        }
+        catch (Exception ex)
+        {
+            Diag.Once($"[Jukebox] cassette prepare failed: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    /// <summary>Called when the raid world goes away; nothing survives it.</summary>
+    internal static void Reset()
+    {
+        Sessions.Clear();
+        _nextCheck = 0f;
+    }
+
+    /// <summary>Per-frame pass, throttled.</summary>
+    internal static void Tick()
+    {
+        if (Sessions.Count == 0)
+        {
+            return;
+        }
+
+        var now = UnityEngine.Time.time;
+        if (now < _nextCheck)
+        {
+            return;
+        }
+
+        _nextCheck = now + CheckInterval;
+
+        for (var i = Sessions.Count - 1; i >= 0; i--)
+        {
+            var session = Sessions[i];
+
+            try
+            {
+                if (session.Controller == null || session.Controller._controller == null)
+                {
+                    Sessions.RemoveAt(i);
+                    continue;
+                }
+
+                Reconcile(session);
+            }
+            catch (Exception ex)
+            {
+                Diag.Once($"[Jukebox] cassette pass failed: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+    }
+
+    private static void Reconcile(Session session)
+    {
+        var controller = session.Controller;
+        var itemController = controller._controller;
+
+        Diag.Once($"[Jukebox] cassette controller type={itemController.GetType().Name}");
+
+        // The stash screen and the hideout use a plain controller; the recorder
+        // there is not carried gear, so the raid model does not apply yet.
+        if (!(itemController is EFT.Player.PlayerOwnerInventoryController))
+        {
+            return;
+        }
+
+        var inventory = itemController.Inventory;
+        if (inventory == null)
+        {
+            return;
+        }
+
+        var items = Collect(itemController);
+        var recorders = new Dictionary<string, RecorderItem>(StringComparer.OrdinalIgnoreCase);
+        var loaded = new Dictionary<string, TapeItem>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var item in items)
+        {
+            try
+            {
+                var recorder = item.TryCast<RecorderItem>();
+                if (recorder != null)
+                {
+                    recorders[recorder.Id.ToString()] = recorder;
+                }
+            }
+            catch
+            {
+                // Skip released wrappers.
+            }
+        }
+
+        var inserted = controller._insertedTapes;
+        if (inserted != null)
+        {
+            foreach (var pair in inserted)
+            {
+                var recorder = pair.Key;
+                if (recorder == null)
+                {
+                    continue;
+                }
+
+                var id = recorder.Id.ToString();
+                recorders[id] = recorder;
+                loaded[id] = pair.Value;
+            }
+        }
+
+        foreach (var entry in recorders)
+        {
+            try
+            {
+                loaded.TryGetValue(entry.Key, out var tape);
+                ReconcileRecorder(session, itemController, controller, entry.Value, tape, items);
+            }
+            catch (Exception ex)
+            {
+                Diag.Once($"[Jukebox] recorder {Short(entry.Value)} failed: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+    }
+
+    private static void ReconcileRecorder(
+        Session session,
+        InventoryController itemController,
+        PlayerRecorderController controller,
+        RecorderItem recorder,
+        TapeItem tape,
+        List<Item> inventoryItems)
+    {
+        var track = GetTrack(controller, recorder);
+        if (track == null)
+        {
+            return;
+        }
+
+        var stamp = CassetteStamp.Read(recorder);
+        var live = tape != null ? TrackKeyOf(ModTape.TapeId(tape)) : null;
+
+        if (live != null)
+        {
+            if (Same(stamp, live))
+            {
+                track.SeenLoaded = true;
+                return;
+            }
+
+            if (stamp != null && !Return(itemController, recorder, stamp, track))
+            {
+                // No room for the previous tape; keep the old stamp so the swap
+                // is retried instead of silently swallowing one of the tapes.
+                return;
+            }
+
+            if (!AlreadyHeld(track, tape))
+            {
+                var item = FindTape(inventoryItems, tape.Id);
+                if (item == null)
+                {
+                    // The deck reports a tape that is not in the inventory. Do
+                    // not stamp a recorder we could not take the tape out of.
+                    Diag.Once(
+                        $"[Jukebox] recorder {Short(recorder)} reports tape {Short(tape.Id.ToString())} " +
+                        "that is not in the inventory");
+                    return;
+                }
+
+                if (!InventoryOps.TryDetach(itemController, item))
+                {
+                    return;
+                }
+
+                track.Held = item;
+            }
+
+            if (!CassetteStamp.Write(recorder, live))
+            {
+                // Keep the item out of a recorder that cannot carry the stamp;
+                // without the stamp the tape would vanish on the next load.
+                if (track.Held != null)
+                {
+                    InventoryOps.TryAttach(itemController, track.Held);
+                    track.Held = null;
+                }
+
+                track.SeenLoaded = false;
+                return;
+            }
+
+            track.SeenLoaded = true;
+
+            Diag.Always(
+                $"[Jukebox] recorder {Short(recorder)} holds {Short(live)}" +
+                (stamp != null ? $" (returned {Short(stamp)})" : " (tape left the inventory)"));
+            return;
+        }
+
+        if (stamp == null)
+        {
+            track.SeenLoaded = false;
+            return;
+        }
+
+        if (!track.SeenLoaded)
+        {
+            if (FindTapeByTrack(inventoryItems, stamp) != null)
+            {
+                // Same rule as the deck hook: a copy in the inventory beats a
+                // stale stamp, so an eject can never mint a second tape.
+                CassetteStamp.Clear(recorder);
+                track.SeenLoaded = false;
+                Diag.Once(
+                    $"[Jukebox] recorder {Short(recorder)} stamp {Short(stamp)} dropped: " +
+                    "the tape is already in the inventory");
+                return;
+            }
+
+            // A recorder from a previous raid, from a drop, or from another
+            // player. Seat its tape so the deck is usable again.
+            var shadow = TapeFactory.CreateShadow(stamp);
+            if (shadow == null)
+            {
+                return;
+            }
+
+            var inserted = controller._insertedTapes;
+            if (inserted == null)
+            {
+                return;
+            }
+
+            inserted[recorder] = shadow;
+            track.SeenLoaded = true;
+            Diag.Always($"[Jukebox] recorder {Short(recorder)} seated stamped tape {Short(stamp)}");
+            return;
+        }
+
+        // The entry vanished after we saw it: the player ejected.
+        Return(itemController, recorder, stamp, track);
+    }
+
+    /// <summary>Puts the tape back into the inventory and clears the stamp.</summary>
+    private static bool Return(
+        InventoryController itemController,
+        RecorderItem recorder,
+        string trackKey,
+        Track track)
+    {
+        var item = track.Held;
+        track.Held = null;
+
+        if (item == null)
+        {
+            item = TapeFactory.CreateTape(trackKey);
+        }
+
+        if (item == null)
+        {
+            Diag.Once($"[Jukebox] cannot rebuild tape {Short(trackKey)} for recorder {Short(recorder)}");
+            return false;
+        }
+
+        if (!InventoryOps.TryAttach(itemController, item))
+        {
+            track.Held = item;
+            Diag.Once(
+                $"[Jukebox] no free slot for tape {Short(trackKey)}; " +
+                $"it stays in recorder {Short(recorder)}");
+            return false;
+        }
+
+        CassetteStamp.Clear(recorder);
+        track.SeenLoaded = false;
+        Diag.Always($"[Jukebox] recorder {Short(recorder)} released tape {Short(trackKey)}");
+        return true;
+    }
+
+    private static Track GetTrack(PlayerRecorderController controller, RecorderItem recorder)
+    {
+        try
+        {
+            var session = FindSession(controller);
+            if (session == null)
+            {
+                return null;
+            }
+
+            var id = recorder.Id.ToString();
+            if (!session.Tracks.TryGetValue(id, out var track))
+            {
+                track = new Track();
+                session.Tracks[id] = track;
+            }
+
+            return track;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static Session FindSession(PlayerRecorderController controller)
+    {
+        if (controller == null)
+        {
+            return null;
+        }
+
+        var pointer = controller.Pointer;
+        foreach (var session in Sessions)
+        {
+            if (session.Controller != null && session.Controller.Pointer == pointer)
+            {
+                return session;
+            }
+        }
+
+        Sessions.Add(new Session { Controller = controller });
+        return Sessions[Sessions.Count - 1];
+    }
+
+    private static bool IsRaid(PlayerRecorderController controller) =>
+        controller?._controller is EFT.Player.PlayerOwnerInventoryController;
+
+    private static bool HasEntry(
+        Il2CppSystem.Collections.Generic.Dictionary<RecorderItem, TapeItem> inserted,
+        RecorderItem recorder)
+    {
+        try
+        {
+            return inserted.TryGetValue(recorder, out var tape) && tape != null;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Every item the controller can see, deduplicated by id.</summary>
+    private static List<Item> Collect(InventoryController itemController)
+    {
+        var items = new List<Item>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void Consider(Item item)
+        {
+            if (item == null)
+            {
+                return;
+            }
+
+            try
+            {
+                if (!seen.Add(item.Id.ToString()))
+                {
+                    return;
+                }
+            }
+            catch
+            {
+                return;
+            }
+
+            items.Add(item);
+        }
+
+        var inventory = itemController?.Inventory;
+        if (inventory == null)
+        {
+            return items;
+        }
+
+        try
+        {
+            foreach (var item in inventory.AllRealPlayerItems)
+            {
+                Consider(item);
+            }
+        }
+        catch
+        {
+            // The flat list is a convenience; the tree walk below is the fallback.
+        }
+
+        Walk(itemController.Root, Consider);
+        Walk(inventory.Equipment, Consider);
+        return items;
+    }
+
+    private static void Walk(Item root, Action<Item> visit)
+    {
+        if (root == null)
+        {
+            return;
+        }
+
+        visit(root);
+
+        try
+        {
+            foreach (var child in root.GetAllItems())
+            {
+                visit(child);
+            }
+        }
+        catch
+        {
+            // A released wrapper is not a reason to stop the pass.
+        }
+    }
+
+    private static Item FindTape(List<Item> items, MongoID id)
+    {
+        foreach (var item in items)
+        {
+            try
+            {
+                if (item != null && item.Id == id && ModTape.IsModTape(item))
+                {
+                    return item;
+                }
+            }
+            catch
+            {
+                // Skip released wrappers.
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>True when the deck's tape is the one already detached on an earlier pass.</summary>
+    private static bool AlreadyHeld(Track track, TapeItem tape)
+    {
+        if (track.Held == null || tape == null)
+        {
+            return false;
+        }
+
+        try
+        {
+            return track.Held.Id == tape.Id;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static Item FindTapeByTrack(List<Item> items, string trackKey)
+    {
+        if (string.IsNullOrEmpty(trackKey))
+        {
+            return null;
+        }
+
+        foreach (var item in items)
+        {
+            try
+            {
+                if (item != null && ModTape.IsModTape(item) && Same(TrackKeyOf(ModTape.TapeId(item)), trackKey))
+                {
+                    return item;
+                }
+            }
+            catch
+            {
+                // Skip released wrappers.
+            }
+        }
+
+        return null;
+    }
+
+    private static string TrackKeyOf(string tapeId) =>
+        ModTape.IsModName(tapeId) ? tapeId.Substring(SharedIds.TapePrefix.Length) : null;
+
+    private static bool Same(string left, string right) =>
+        !string.IsNullOrEmpty(left)
+        && !string.IsNullOrEmpty(right)
+        && string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
+
+    private static string Short(string key) =>
+        string.IsNullOrEmpty(key) || key.Length <= 6 ? key : key.Substring(0, 6);
+
+    private static string Short(RecorderItem recorder)
+    {
+        try
+        {
+            return Short(recorder?.Id.ToString());
+        }
+        catch
+        {
+            return "<released>";
+        }
+    }
+}

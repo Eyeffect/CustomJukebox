@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace CustomJukebox.Client;
 
-[BepInPlugin("com.eye.customjukebox", "Custom Jukebox", "1.0.1")]
+[BepInPlugin("com.eye.customjukebox", "Custom Jukebox", "1.1.0")]
 public class JukeboxPlugin : BasePlugin
 {
     internal static ConfigEntry<bool> PlayFallback;
@@ -54,6 +54,12 @@ public class JukeboxPlugin : BasePlugin
             typeof(UiRecorderPlayHook),
             typeof(UiRecorderStopHook),
             typeof(RaidStopHook),
+            typeof(ItemFactoryCaptureHook),
+            typeof(RecorderHandlerCassetteHook),
+            typeof(RecorderListCassetteHook),
+            typeof(RecorderPlayCassetteHook),
+            typeof(RaidEndCassetteHook),
+            typeof(RaidDisposeCassetteHook),
             typeof(PlayTapeDiagnostics),
             typeof(InventoryPlayTapeDiag),
             typeof(RecorderPanelShowDiag),
@@ -95,6 +101,7 @@ public class JukeboxBehaviour : MonoBehaviour
     {
         TrackCache.Poll();
         RecorderStudyGuard.Tick();
+        CassetteBay.Tick();
 
         // Raid scenes can rebuild the tape collection, and a clip that is missing
         // from its list cannot be played even when GetAudioClip would answer.

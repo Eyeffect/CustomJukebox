@@ -25,4 +25,24 @@ internal static class SharedIds
     }
 
     internal static string TapeIdFor(string fileName) => TapePrefix + TrackKey(fileName);
+
+    /// <summary>True for the 24 lowercase hex track key used as a tape template id.</summary>
+    internal static bool IsTrackKey(string key)
+    {
+        if (key == null || key.Length != 24)
+        {
+            return false;
+        }
+
+        foreach (var c in key)
+        {
+            var hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+            if (!hex)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }
