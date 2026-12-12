@@ -1,0 +1,291 @@
+# Custom Jukebox (SPT 5.0)
+
+Turns any audio file you drop in a folder into a buyable tape for the vanilla
+**Audio recorder**. Buy tapes from Ragman, put the recorder in your special
+slot, and the built-in recorder UI plays your music in raid.
+
+No custom items in the trader UI besides the tapes, no new recorder, no custom
+prefab. It reuses the recorder and tape system that already ship with Tarkov
+1.3.
+
+---
+
+## How it works
+
+Two halves that share one deterministic id scheme:
+
+**Server** (`CustomJukebox.Server.dll`, `user/mods/CustomJukebox/`)
+
+1. Scans `BepInEx/plugins/CustomJukebox/tracks/`.
+2. Reads the file's tags (ID3v2/ID3v1, FLAC Vorbis comments, M4A `ilst`,
+   WAV `LIST/INFO`) for **title**, **artist** and **album**. The tape is named
+   `Artist - Title`; without tags the file name is cleaned up
+   (`kino-gruppa-krovi` becomes `Kino Gruppa Krovi`).
+3. For every `.mp3` / `.wav` / `.flac` / `.m4a` / `.wma`, clones the vanilla
+   tape template `68889a2f94cca0a80b070af1` through
+   `CustomItemService.CreateItemFromClone`, parents it under the root `Item` node
+   (`54009119af1c881c07000029`), and sets its `TapeID` to
+   `jbx_<24 hex of md5(file name)>`.
+4. Sets the new template's item type to `Item` and logs
+   `type <id>: Item -> Item questItem=False parent=...`. The game builds every
+   item under the vanilla `Tapes` node as a quest tape, and a quest tape goes to
+   the task item stash instead of a normal container. A plain item has no such
+   rule, so the tape behaves like any other stash item and still keeps the tape
+   name, icon, description and sound keys.
+5. Clears `QuestConditions` / `CompletableConditions` and sets
+   `Personal = false`, `QuestItem = false`. SPT still sends every item of the tape
+   base class to the quest stash; a Harmony patch exempts exactly the mod's
+   templates, so tapes stay in the normal stash and can be carried into a raid.
+   Profiles that already contain mod tapes in the quest stash are cleaned up when
+   the server loads them, and every tape is given a free stash cell so it stays
+   movable.
+6. Adds the tape to the fixed lists that the pocket special slots and the secure
+   container grids accept. Those lists do not contain tapes, so without this step
+   the game answers "Item is incompatible". Log line:
+   `slot lists for <id>: 23 filter(s) now take the tape`.
+7. Adds the `<tplId> Name` / `ShortName` / `Description` locale keys plus
+   `TapesSubs/jbx_...` and `TapesText/jbx_...`, and appends an entry to the
+   `Tapes` subtitle table, so the vanilla recorder panel has a name,
+   description and text track for the tape.
+8. Adds the item to the handbook's tape category (`65bcab6877b93a04772ae2d8`).
+   The recorder's "Play tape" window lists tapes out of that category, so a tape
+   missing there is invisible even when you own it.
+9. Appends one offer per tape to Ragman's assort: 15000 RUB, loyalty 1,
+   unlimited stock.
+
+**Client** (`CustomJukebox.Client.dll`, `BepInEx/plugins/CustomJukebox/`)
+
+1. Indexes the folder at game start - file name to `jbx_...` id. Nothing is
+   decoded yet.
+2. Decodes a tape **when it is about to be played**: inserting it into the
+   recorder, opening the recorder panel, or pressing play. WAV is parsed in
+   managed code; everything else goes through the Windows Media Foundation
+   source reader (16-bit PCM out) and is uploaded with `AudioClip.Create` +
+   `SetData`. `UnityWebRequestMultimedia` is deliberately not used: its ICall
+   (`DownloadHandlerAudioClip::Create_Injected`) is not registered in this
+   IL2CPP build and throws on every call.
+3. Pins each clip with `HideFlags.DontUnloadUnusedAsset`. Without that, the
+   asset sweep that runs when a raid loads destroys the clip, the recorder sees
+   a zero-length tape, and playback silently fails.
+4. Harmony-prefixes `AudioTapesCollection.GetAudioClip(string)` and returns the
+   cached clip when the id starts with `jbx_`.
+5. A mod tape is a plain `Item` on the client too (log line
+   `tape item jbx_...: class=Item quest=False`), so no tape rule applies to it.
+6. The recorder only accepts tape items, so when it asks for its tape list
+   (`PlayerRecorderController.FindTapes`) the mod adds one **stand-in tape** per
+   tape you own: a detached `TapeItem` built from the real template and the track
+   id, not part of any inventory. The vanilla window, buttons, subtitles and the
+   raid insert/play animations then run unchanged, while the item in your stash
+   stays an ordinary item. Log line: `shadow tape ok ...`.
+7. The stand-in copies the template id and the parent id of the real template.
+   The game looks up the subtitle data and the sound by those ids. Without them
+   the recorder logs `Cant find tape subtitle data` and plays nothing.
+8. The vanilla recorder (stash panel or raid controller) then plays it like any
+   other tape.
+
+A tape is recognised by its template id: `jbx_` + template id must be a track
+key of a file in the tracks folder. Vanilla tapes never match, so the mod does
+not touch them.
+
+The vanilla stash panel starts a study operation when a tape plays and leaves it
+running for the tape's whole duration, even after the panel is closed. While the
+panel is hidden its AudioSource is disabled, so every progress tick made the
+game call `Play()` on it and log a warning with a stack trace - hundreds of
+lines per second, which can stall the game during a raid load. The mod ends the
+operation of a tape that is replaced or whose panel was closed, and skips the
+progress update while the panel cannot play.
+
+The id is `md5("customjukebox|" + lowercase file name)`, first 24 hex chars.
+Both assemblies compute it independently and must stay in sync - that is the
+only contract between them. Because the id comes from the file name and not
+from the tags, editing tags does not orphan tapes you already bought.
+
+---
+
+## Memory
+
+Decoded audio stays in RAM as float samples: a 5 minute stereo track costs
+roughly 105 MB. The client keeps the least recently used clips only up to a
+budget (default **512 MB**). The tape that is currently playing is never
+released, and neither is anything used in the last 30 seconds. A released tape
+is decoded again the next time you play it.
+
+A single track is capped at 20 minutes; longer files play the first 20 minutes.
+
+---
+
+## Adding music
+
+Drop files into:
+
+```
+D:\Games\SPT-5.0-BE\BepInEx\plugins\CustomJukebox\tracks\
+```
+
+Restart the **server**, then the **game**. A file added without a server
+restart gets no tape; a file added without a game restart is not indexed. The
+first play of a tape decodes it, which can take a moment for a long track -
+inserting the tape starts decoding early, so the usual insert-then-press flow
+is ready by the time you press play.
+
+Supported: `.mp3`, `.wav`, `.flac`, `.m4a`, `.wma`. OGG is not supported because
+Windows Media Foundation does not decode it. Anything longer than 20 minutes is
+played truncated so a long mix cannot exhaust memory.
+
+Removing a file stops new tapes from being created, but tapes already bought
+stay in your profile and will play silence. That is expected - item ids are
+persistent.
+
+---
+
+## Configuration
+
+`user/mods/CustomJukebox/config.json` (created on first server start):
+
+```json
+{
+  "TracksPath": "D:\\Games\\SPT-5.0-BE\\BepInEx\\plugins\\CustomJukebox\\tracks",
+  "Price": 15000
+}
+```
+
+`BepInEx/config/com.eye.customjukebox.cfg`:
+
+```ini
+[General]
+PlayFallback = true
+
+[Audio]
+MaxCachedMegabytes = 512
+```
+
+`PlayFallback` assigns the clip straight to the recorder `AudioSource` if the
+game ever fails to resolve it through `AudioTapesCollection`. Leave it on; it
+only fires when the normal path produced an empty clip.
+
+`MaxCachedMegabytes` is the decoded-audio budget described above. `0` keeps
+every decoded clip for the whole session.
+
+---
+
+## Building
+
+.NET 10 SDK is not installed on this machine, only 9.0.305, while SPT 5.0
+assemblies target .NET 10. `build.ps1` works around that by invoking Roslyn
+directly against the installed .NET 10 runtime assemblies
+(`C:\Program Files\dotnet\shared\Microsoft.NETCore.App\10.0.9`).
+
+```powershell
+cd C:\Users\Eyeffect\Fun\CustomJukebox
+.\install.ps1            # build + deploy
+.\install.ps1 -SkipBuild # deploy existing build
+```
+
+If you install the .NET 10 SDK later you can delete the Roslyn workaround and
+use the two `.csproj` files normally.
+
+---
+
+## Verifying it worked
+
+Server log (first start):
+
+```
+[CustomJukebox] patches applied: routing, placement, fixup, locale
+Mod: com.eye.customjukebox added item: <id> to database
+[CustomJukebox] tape ready: Кинo - Группа крови (jbx_<id>) artist=Кинo album=-
+[CustomJukebox] type <id>: Item -> Item questItem=False parent=54009119af1c881c07000029
+[CustomJukebox] slot lists for <id>: 23 filter(s) now take the tape
+[CustomJukebox] verify <id>: questConditions=0 completableConditions=0 personal=False questItem=False tapeId=jbx_<id> subtitles=TapesSubs/jbx_<id> transcript=TapesText/jbx_<id> tapesEntry=True handbook=True handbookParent=65bcab6877b93a04772ae2d8 locale=True
+[CustomJukebox] 2 tape template(s) exempt from quest stash routing
+[CustomJukebox] served locale 'en': entries=... name=True description=True transcript=True transcriptLen=...
+[CustomJukebox] 2 tape(s) added to Ragman's assort
+```
+
+Client log (`BepInEx/LogOutput.log`):
+
+```
+[Jukebox] loaded, tracks folder: ...
+[Jukebox] indexed 2 track(s) in ...
+[Jukebox] decoding kino-gruppa-krovi.mp3 -> jbx_<id> (playback)
+[Jukebox] ready: kino-gruppa-krovi.mp3 -> jbx_<id> (286.7s, 44100 Hz, 2 ch)
+```
+
+When you press play in a raid:
+
+```
+[Jukebox] AudioTapesCollection.GetAudioClip intercepted (first call: 'jbx_<id>')
+[Jukebox] served jbx_<id> from the clip cache (286,7s)
+[Jukebox] PlayerInventoryController.PlayTapeAudio tapeId=jbx_<id> cached=True clipLength=286,68s recorder=<id>
+[Jukebox] PlayTape tapeId=jbx_<id> clip=jbx_<id>
+```
+
+When the recorder builds its tape list:
+
+```
+[Jukebox] tape item jbx_<id>: class=Item quest=False templateClass=ItemTemplate
+[Jukebox] FindTapes(inventory): scanned=<n> vanilla=0 added=1 total=1
+[Jukebox] shadow tape ok id=<item> tapeId=jbx_<id> name='<locale key>'
+```
+
+`scanned` is the number of distinct items the list search walked. A line with
+`added=0` while a tape is playing is expected: that tape now sits in the
+recorder's slot, which the equipment scan does not descend into - vanilla does
+not list the inserted tape either. The first `FindTapes` of a session, made
+while the tape is still in a pocket or the stash, shows `added=1`.
+
+The first play after a game start logs `clip=<null>` even though the clip was
+already decoded and served (`cached=True`, full length): the vanilla raid call
+returns before the panel's audio source holds the clip, so the panel would play
+silence. With `PlayFallback` on, the mod assigns the cached clip to that source
+and starts it (`fallback playback started`). Every later play resolves through
+the normal path and logs `clip=jbx_<id>`.
+
+A line `[Error] Cant find tape subtitle data` from the game means the stand-in
+tape has no template id. That build plays no sound.
+
+Lines `inventory.PlayTape called with a null tape` are harmless: the game calls
+that method with no tape while the panel closes.
+
+If the raid tape overlay shows a duration of `0` and closes immediately, the
+clip existed but had no samples - that is the asset-sweep case above, and the
+next build reports it as `cached clip ... went stale, queueing a re-decode`.
+
+`[Jukebox] failed to decode ...` names the reason: unsupported codec, no audio
+stream, or `AudioClip.Create` failing. The last one would mean this IL2CPP build
+stripped the audio ICalls as well, and no clip can be built at all.
+
+Tapes are ordinary stash items. If an older build left one in the quest stash,
+the server moves it back into the normal stash the next time the profile is
+loaded (log line: `moved N tape(s) back to the stash`).
+
+---
+
+## Known limits
+
+- Audio is 2D (attached to the recorder UI source), not positional world sound.
+  In SPT that is fine; other "players" do not exist.
+- In a raid the game starts the tape through the inventory audio path
+  (`PlayerInventoryController.PlayTapeAudio`). The hands-controller path
+  (`StartPlayingAudioClip`) does not run for a mod tape, so the insert animation
+  is not driven by it.
+- Tapes are cloned, not modelled - they use the vanilla tape prefab and icon.
+- The pocket special slot and the secure container accept a mod tape because the
+  server adds the tape id to their item lists. Any other container with a fixed
+  list still refuses it, because the mod does not touch lists it was not asked
+  about.
+- A stand-in tape is detached from your inventory. It works for the recorder
+  list, the stash panel and playback. Anything that asks the game to store that
+  tape object itself (for example an item move aimed at the stand-in) cannot
+  succeed, because it does not live in any inventory.
+- The tape list scans your equipment flat and the stash as a tree. A tape inside
+  an item case or a backpack in the stash is listed; a tape inside the recorder
+  is not, because it is the tape that is already loaded.
+- No track list UI beyond the vanilla recorder panel: it shows the tape name,
+  progress and the text track (title, then artist/album for custom tapes).
+- Vanilla tapes remain untouched and still carry their quest conditions.
+- A tape bought before this build is still in your profile. Its template now
+  reports the plain item type, so it becomes an ordinary item by itself.
+- Files are decoded one at a time on a background thread. A very large playlist
+  costs decoding time, not permanent RAM (see Memory).
+- OGG is unsupported: Windows Media Foundation has no Vorbis decoder.
