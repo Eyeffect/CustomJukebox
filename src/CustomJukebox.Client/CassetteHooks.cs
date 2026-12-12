@@ -56,12 +56,19 @@ internal static class RecorderPlayCassetteHook
 /// In a raid a tape is not inserted into a deck, it is streamed through the
 /// equipped recorder from the inventory controller. The tape leaves the
 /// inventory here instead; the game reports the stop with a play and no tape.
+///
+/// The patch has to name <see cref="EFT.Player.PlayerOwnerInventoryController"/>:
+/// it overrides the base method and the base one is inlined into it, so a patch
+/// on <see cref="InventoryController"/> is applied and then never runs.
 /// </summary>
-[HarmonyPatch(typeof(InventoryController), "PlayTape")]
+[HarmonyPatch(typeof(EFT.Player.PlayerOwnerInventoryController), "PlayTape")]
 internal static class RaidPlayTapeHook
 {
     [HarmonyPostfix]
-    private static void Postfix(InventoryController __instance, TapeItem tape, RecorderItem recorder)
+    private static void Postfix(
+        EFT.Player.PlayerOwnerInventoryController __instance,
+        TapeItem tape,
+        RecorderItem recorder)
     {
         try
         {
