@@ -105,7 +105,15 @@ internal static class RaidDeck
     }
 
     /// <summary>Raids end with the world; the stamps on the recorders are all that stays.</summary>
-    internal static void Reset() => Holds.Clear();
+    internal static void Reset()
+    {
+        if (Holds.Count > 0)
+        {
+            Diag.Once($"[Jukebox] raid holds reset while active, removed={Holds.Count}");
+        }
+
+        Holds.Clear();
+    }
 
     /// <summary>Per-frame pass over the recorders that disagree with the inventory.</summary>
     internal static void Tick()
@@ -122,6 +130,8 @@ internal static class RaidDeck
         }
 
         _nextCheck = now + CheckInterval;
+
+        Diag.Once($"[Jukebox] raid tick active, holds={Holds.Count}");
 
         for (var i = Holds.Count - 1; i >= 0; i--)
         {
@@ -151,8 +161,11 @@ internal static class RaidDeck
     {
         var owner = hold.Owner;
         var recorder = hold.Recorder;
-        if (owner == null || recorder == null || owner.Inventory == null)
+        if (owner == null || recorder == null)
         {
+            Diag.Once(
+                $"[Jukebox] raid hold dropped: owner null={owner == null} " +
+                $"recorder null={recorder == null}");
             return true;
         }
 
@@ -160,6 +173,11 @@ internal static class RaidDeck
         var present = ContainsRecorder(items, hold.RecorderId);
         var stamp = CassetteStamp.Read(recorder);
         var desired = hold.Track;
+
+        Diag.Once(
+            $"[Jukebox] raid pass: track={desired ?? "<none>"} stamp={stamp ?? "<none>"} " +
+            $"present={present} items={items.Count} detached={hold.Detached != null} " +
+            $"inventory={(owner.Inventory != null)}");
 
         if (desired == null)
         {

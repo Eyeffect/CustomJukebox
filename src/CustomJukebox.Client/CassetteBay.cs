@@ -499,25 +499,28 @@ internal static class CassetteBay
         }
 
         var inventory = itemController?.Inventory;
-        if (inventory == null)
+        if (inventory != null)
         {
-            return items;
-        }
-
-        try
-        {
-            foreach (var item in inventory.AllRealPlayerItems)
+            try
             {
-                Consider(item);
+                foreach (var item in inventory.AllRealPlayerItems)
+                {
+                    Consider(item);
+                }
+            }
+            catch
+            {
+                // The flat list is a convenience; the tree walks below are the fallback.
             }
         }
-        catch
+
+        Walk(itemController?.Root, Consider);
+
+        if (inventory != null)
         {
-            // The flat list is a convenience; the tree walk below is the fallback.
+            Walk(inventory.Equipment, Consider);
         }
 
-        Walk(itemController.Root, Consider);
-        Walk(inventory.Equipment, Consider);
         return items;
     }
 
