@@ -125,8 +125,19 @@ operations use, and raises the matching add/remove events so open grids and the
 recorder panel refresh immediately. Log lines: `tape left the inventory`,
 `released tape`, `seated stamped tape`.
 
-Tapes are only reconciled in raid for now. The stash-side recorder panel still
-follows the old model; it is the next piece to move onto the same state.
+The stash and the hideout run the deck; a raid runs a different path. Pressing
+play in a raid calls `InventoryController.PlayTape(tape, recorder)`, which
+streams the audio and leaves the tape in the inventory. `RaidDeck` hooks that
+call: play takes the tape out of the inventory and stamps the recorder, playing
+another tape returns the previous one, and the stop signal (the same call with no
+tape, also sent when the panel closes) puts it back. Inventory changes are
+deferred to the next 0.25 s pass so the audio path never sees the item move
+underneath it. If the recorder leaves the inventory while it is playing the tape
+stays with it, which is what makes a dropped recorder carry its tape. Log lines:
+`raid play request`, `raid recorder ... holds`, `raid recorder ... released
+tape`, `recorder ... left the inventory`. What a raid cannot do yet is take the
+tape back out of a stamped recorder picked up from someone else: the stamp is
+kept, and the stash deck is where such a tape comes back out.
 
 The vanilla stash panel starts a study operation when a tape plays and leaves it
 running for the tape's whole duration, even after the panel is closed. While the
@@ -272,6 +283,11 @@ When the recorder builds its tape list:
 When a tape goes into the recorder and comes back out:
 
 ```
+[Jukebox] recorder context: controller=PlayerOwnerInventoryController lobbyLogic=False
+[Jukebox] raid play request tape=<track> recorder=<id>
+[Jukebox] raid recorder <id> holds <track> (tape left the inventory)
+[Jukebox] raid recorder <id> released tape <track>
+[Jukebox] recorder <id> left the inventory with tape <track>
 [Jukebox] cassette controller type=PlayerOwnerInventoryController
 [Jukebox] recorder <id> holds <track> (tape left the inventory)
 [Jukebox] recorder <id> holds <track> (returned <track>)
@@ -281,12 +297,16 @@ When a tape goes into the recorder and comes back out:
 [Jukebox] recorder tag limit=<n>, stamp length=28, stored=full
 ```
 
-`holds ... (tape left the inventory)` means the cassette was detached and the
-recorder was stamped; `released` means it is back in the inventory; `seated`
-means a recorder that arrived with a tape inside (previous raid, or picked up
-from another player) had its deck populated again; `stamp ... dropped` means the
-same track was already an inventory item, so the recorder was emptied instead of
-minting a second tape.
+`raid recorder ... holds` means the played tape was detached in a raid and the
+recorder was stamped; `raid recorder ... released` means it is back in the
+inventory (stop, or another tape was played); `recorder ... left the inventory`
+means the recorder was dropped or lost while playing, so the tape stays with it.
+The `cassette ...` lines are the stash deck: `holds ... (tape left the
+inventory)` means the cassette was detached and the recorder was stamped;
+`released` means it is back in the inventory; `seated` means a recorder that
+arrived with a tape inside (previous raid, or picked up from another player) had
+its deck populated again; `stamp ... dropped` means the same track was already an
+inventory item, so the recorder was emptied instead of minting a second tape.
 
 `scanned` is the number of distinct items the list search walked. A line with
 `added=0` while a tape is inside a recorder is expected: that tape is no longer
@@ -305,7 +325,8 @@ A line `[Error] Cant find tape subtitle data` from the game means the stand-in
 tape has no template id. That build plays no sound.
 
 Lines `inventory.PlayTape called with a null tape` are harmless: the game calls
-that method with no tape while the panel closes.
+that method with no tape when playback stops, which is how the mod knows to put
+the tape back.
 
 If the raid tape overlay shows a duration of `0` and closes immediately, the
 clip existed but had no samples - that is the asset-sweep case above, and the

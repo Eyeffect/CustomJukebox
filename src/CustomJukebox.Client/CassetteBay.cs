@@ -471,7 +471,7 @@ internal static class CassetteBay
     }
 
     /// <summary>Every item the controller can see, deduplicated by id.</summary>
-    private static List<Item> Collect(InventoryController itemController)
+    internal static List<Item> Collect(InventoryController itemController)
     {
         var items = new List<Item>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -543,7 +543,7 @@ internal static class CassetteBay
         }
     }
 
-    private static Item FindTape(List<Item> items, MongoID id)
+    internal static Item FindTape(List<Item> items, MongoID id)
     {
         foreach (var item in items)
         {
@@ -581,7 +581,7 @@ internal static class CassetteBay
         }
     }
 
-    private static Item FindTapeByTrack(List<Item> items, string trackKey)
+    internal static Item FindTapeByTrack(List<Item> items, string trackKey)
     {
         if (string.IsNullOrEmpty(trackKey))
         {
@@ -606,15 +606,15 @@ internal static class CassetteBay
         return null;
     }
 
-    private static string TrackKeyOf(string tapeId) =>
+    internal static string TrackKeyOf(string tapeId) =>
         ModTape.IsModName(tapeId) ? tapeId.Substring(SharedIds.TapePrefix.Length) : null;
 
-    private static bool Same(string left, string right) =>
+    internal static bool Same(string left, string right) =>
         !string.IsNullOrEmpty(left)
         && !string.IsNullOrEmpty(right)
         && string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
-    private static string Short(string key) =>
+    internal static string Short(string key) =>
         string.IsNullOrEmpty(key) || key.Length <= 6 ? key : key.Substring(0, 6);
 
     private static string Short(RecorderItem recorder)

@@ -62,10 +62,9 @@ internal static class InventoryPlayTapeDiag
         {
             if (tape == null)
             {
-                // The inventory controller calls this with no tape while the
-                // recorder panel closes. It is expected, so report it once
-                // instead of writing a warning on every close.
-                Diag.Once("[Jukebox] inventory.PlayTape called with a null tape (expected while the panel closes)");
+                // The inventory controller reports a stopped recorder this way
+                // (stop pressed, panel closed). RaidDeck returns the tape.
+                Diag.Once("[Jukebox] inventory.PlayTape called with a null tape (playback stopped)");
                 return;
             }
 

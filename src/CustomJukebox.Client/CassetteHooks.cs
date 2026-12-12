@@ -53,6 +53,28 @@ internal static class RecorderPlayCassetteHook
 }
 
 /// <summary>
+/// In a raid a tape is not inserted into a deck, it is streamed through the
+/// equipped recorder from the inventory controller. The tape leaves the
+/// inventory here instead; the game reports the stop with a play and no tape.
+/// </summary>
+[HarmonyPatch(typeof(InventoryController), "PlayTape")]
+internal static class RaidPlayTapeHook
+{
+    [HarmonyPostfix]
+    private static void Postfix(InventoryController __instance, TapeItem tape, RecorderItem recorder)
+    {
+        try
+        {
+            RaidDeck.SetPlaying(__instance, tape, recorder);
+        }
+        catch (Exception ex)
+        {
+            Diag.Once($"[Jukebox] raid play hook failed: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+}
+
+/// <summary>
 /// The raid world is torn down when the player leaves or dies. The stamp on the
 /// recorder is the only surviving state, so nothing else is carried over.
 /// </summary>
@@ -60,12 +82,20 @@ internal static class RecorderPlayCassetteHook
 internal static class RaidEndCassetteHook
 {
     [HarmonyPrefix]
-    private static void Prefix() => CassetteBay.Reset();
+    private static void Prefix()
+    {
+        CassetteBay.Reset();
+        RaidDeck.Reset();
+    }
 }
 
 [HarmonyPatch(typeof(GameWorld), "Dispose")]
 internal static class RaidDisposeCassetteHook
 {
     [HarmonyPrefix]
-    private static void Prefix() => CassetteBay.Reset();
+    private static void Prefix()
+    {
+        CassetteBay.Reset();
+        RaidDeck.Reset();
+    }
 }
