@@ -28,6 +28,13 @@ internal static class CassetteStamp
     /// <summary>Stamp form: this prefix plus a full or shortened track key.</summary>
     internal const string Prefix = "jbx:";
 
+    /// <summary>
+    /// Hex characters of the track key kept in the compact stamp. The field's
+    /// limit is read at runtime; the stamp stays one character under it so a
+    /// build that measures the terminator too still accepts the value.
+    /// </summary>
+    private const int CompactKeyChars = 11;
+
     private const int TagColor = 0;
 
     private static bool _formatReported;
@@ -147,7 +154,7 @@ internal static class CassetteStamp
             return readable;
         }
 
-        var room = Math.Min(limit - Prefix.Length, trackKey.Length);
+        var room = Math.Min(CompactKeyChars, Math.Min(limit - Prefix.Length, trackKey.Length));
         return Prefix + trackKey.Substring(0, room);
     }
 

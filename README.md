@@ -114,7 +114,7 @@ by key prefix. An older recorder tag in the first form (`jbx:` plus the full 24
 hex key) is still read, so a recorder from an earlier session keeps its tape.
 The full key needs 28 characters, more than the field takes, which is why the
 stamp was lost when the game rebuilt a dropped and picked-up recorder: the tag
-was rejected on load. The compact form is 16 characters and always fits.
+was rejected on load. The compact form is 15 characters and always fits.
 
 The stamp is the only state that outlives the raid. Nothing points back at the
 player who loaded the tape, so the recorder behaves like gear: drop it, trade
