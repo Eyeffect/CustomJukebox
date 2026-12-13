@@ -36,22 +36,6 @@ internal static class RecorderHandlerCassetteHook
     }
 }
 
-/// <summary>The recorder list is built when the panel opens; keep the controller.</summary>
-[HarmonyPatch(typeof(PlayerRecorderController), "FindTapes", new Type[0])]
-internal static class RecorderListCassetteHook
-{
-    [HarmonyPostfix]
-    private static void Postfix(PlayerRecorderController __instance) => CassetteBay.Register(__instance);
-}
-
-/// <summary>Playback proves the controller is live; pick it up if it is new.</summary>
-[HarmonyPatch(typeof(PlayerRecorderController), nameof(PlayerRecorderController.StartPlayingAudioClip))]
-internal static class RecorderPlayCassetteHook
-{
-    [HarmonyPrefix]
-    private static void Prefix(PlayerRecorderController __instance) => CassetteBay.Register(__instance);
-}
-
 /// <summary>
 /// In a raid a tape is not inserted into a deck, it is streamed through the
 /// equipped recorder from the inventory controller. The tape leaves the

@@ -14,13 +14,6 @@ namespace CustomJukebox.Client;
 /// opening the recorder panel, or pressing play. Each hook is a prefix with no
 /// return value, so vanilla behaviour is untouched.
 /// </summary>
-[HarmonyPatch(typeof(PlayerRecorderController), nameof(PlayerRecorderController.InsertTapeHandler))]
-internal static class InsertTapeDecodeHook
-{
-    [HarmonyPrefix]
-    private static void Prefix(RecorderItem recorder, TapeItem tape) => DecodeRequest.Request(tape);
-}
-
 /// <summary>
 /// The stash recorder panel is opened with the tape that is currently inside;
 /// decode it before the player clicks play. Showing another tape also ends the
@@ -58,13 +51,6 @@ internal static class UiRecorderPlayHook
 
 [HarmonyPatch(typeof(UiRecorderController), nameof(UiRecorderController.StopTape))]
 internal static class UiRecorderStopHook
-{
-    [HarmonyPrefix]
-    private static void Prefix() => TrackCache.NoteStopped();
-}
-
-[HarmonyPatch(typeof(PlayerRecorderController), nameof(PlayerRecorderController.StopPlayingAudioClip))]
-internal static class RaidStopHook
 {
     [HarmonyPrefix]
     private static void Prefix() => TrackCache.NoteStopped();

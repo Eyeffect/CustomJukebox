@@ -320,6 +320,7 @@ internal static class RaidDeck
 
         CassetteStamp.Clear(hold.Recorder);
         Unseat(owner, hold.Recorder);
+        TrackCache.NoteStopped();
         Diag.Always(
             $"[Jukebox] raid recorder {CassetteBay.Short(hold.RecorderId)} released tape " +
             $"{CassetteBay.Short(trackKey)}");
