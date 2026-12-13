@@ -89,6 +89,7 @@ internal static class PlayTapeDiagnostics
         var clip = source.clip;
         TrackCache.Log?.LogInfo($"[Jukebox] PlayTape tapeId={tape.TapeId} clip={(clip != null ? clip.name : "<null>")}");
 
+
         if (clip != null || !JukeboxPlugin.PlayFallback.Value)
         {
             return;
@@ -99,6 +100,16 @@ internal static class PlayTapeDiagnostics
             return;
         }
 
+        // In a raid the game plays the tape through PlayTapeAudio, which already
+        // owns an AudioSource. Starting our own copy on top of it played the
+        // track twice.
+        if (RaidAudioMark.PlayingNow(tape.TapeId))
+        {
+            Diag.Once(
+                $"[Jukebox] fallback skipped for {tape.TapeId}: the game is already playing it");
+            return;
+        }
+
         if (TrackCache.TryGet(tape.TapeId, out var ourClip) && ourClip != null)
         {
             source.clip = ourClip;
@@ -106,4 +117,5 @@ internal static class PlayTapeDiagnostics
             TrackCache.Log?.LogInfo($"[Jukebox] fallback playback started for {tape.TapeId}");
         }
     }
+
 }

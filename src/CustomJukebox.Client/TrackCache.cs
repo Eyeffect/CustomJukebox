@@ -34,6 +34,61 @@ internal static class TrackCache
     private static readonly Dictionary<string, AudioClip> Clips = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, string> SourceFiles = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Readable name for a tape: the file name without its extension, then
+    /// "Tape". The recorder panel otherwise shows the raw tape id.
+    /// </summary>
+    internal static string DisplayName(string tapeId)
+    {
+        if (string.IsNullOrEmpty(tapeId) || !SourceFiles.TryGetValue(tapeId, out var path))
+        {
+            return null;
+        }
+
+        var name = Path.GetFileNameWithoutExtension(path);
+        if (string.IsNullOrEmpty(name))
+        {
+            return null;
+        }
+
+        var words = name.Replace('_', ' ').Replace('-', ' ')
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0)
+        {
+            return null;
+        }
+
+        for (var i = 0; i < words.Length; i++)
+        {
+            var word = words[i];
+            words[i] = char.ToUpperInvariant(word[0]) + word.Substring(1);
+        }
+
+        return string.Join(' ', words) + " Tape";
+    }
+
+    /// <summary>
+    /// Track id for a readable name. The recorder stores the name of the tape it
+    /// holds, so the name has to lead back to the track when the item loads.
+    /// </summary>
+    internal static string KeyForName(string name)
+    {
+        if (string.IsNullOrEmpty(name))
+        {
+            return null;
+        }
+
+        foreach (var tapeId in SourceFiles.Keys)
+        {
+            if (string.Equals(DisplayName(tapeId), name, StringComparison.OrdinalIgnoreCase))
+            {
+                return tapeId;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>True when the tracks folder holds an audio file for this tape id.</summary>
     internal static bool HasTrack(string tapeId) =>
         !string.IsNullOrEmpty(tapeId) && SourceFiles.ContainsKey(tapeId);

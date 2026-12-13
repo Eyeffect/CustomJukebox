@@ -13,10 +13,14 @@ namespace CustomJukebox.Client;
 /// The stamp is a real item tag (<see cref="TagComponent"/>), the same field the
 /// game stores in <c>upd.Tag</c> and syncs in item descriptors, so it survives a
 /// profile save and is visible to other clients.
+///
+/// The tag is also the recorder's shown name, so it holds the track name ("Kino
+/// Gruppa Krovi Tape") and not an id. The name leads back to the track when the
+/// item loads, so an older tag with the raw key is still read.
 /// </summary>
 internal static class CassetteStamp
 {
-    /// <summary>Tag prefix. Stored value is this prefix plus the 24 hex track key.</summary>
+    /// <summary>Old tag form: this prefix plus the 24 hex track key.</summary>
     internal const string Prefix = "jbx:";
 
     private const int TagColor = 0;
@@ -34,13 +38,19 @@ internal static class CassetteStamp
             }
 
             var name = tag.Name;
-            if (string.IsNullOrEmpty(name) || !name.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrEmpty(name))
             {
                 return null;
             }
 
-            var key = name.Substring(Prefix.Length).Trim();
-            return SharedIds.IsTrackKey(key) ? key.ToLowerInvariant() : null;
+            if (name.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                var old = name.Substring(Prefix.Length).Trim();
+                return SharedIds.IsTrackKey(old) ? old.ToLowerInvariant() : null;
+            }
+
+            var tapeId = TrackCache.KeyForName(name);
+            return tapeId == null ? null : tapeId.Substring(SharedIds.TapePrefix.Length);
         }
         catch (Exception ex)
         {
@@ -66,7 +76,8 @@ internal static class CassetteStamp
                 item.Components.Add(tag);
             }
 
-            var name = Prefix + trackKey;
+            // The tag is the recorder's shown name, so it is the track name.
+            var name = TrackCache.DisplayName(SharedIds.TapePrefix + trackKey) ?? Prefix + trackKey;
             var limit = TagComponent.MAX_TAG_NAME_LENGTH;
 
             // The tag editor enforces a shorter limit than the stamp needs, but
@@ -80,8 +91,8 @@ internal static class CassetteStamp
             {
                 _limitReported = true;
                 Diag.Always(
-                    $"[Jukebox] recorder tag limit={limit}, stamp length={name.Length}, " +
-                    $"stored={(tag.Name == name ? "full" : "shortened")}");
+                    $"[Jukebox] recorder stamp '{name}' length={name.Length} " +
+                    $"limit={limit} stored={(tag.Name == name ? "full" : "shortened")}");
             }
 
             return tag.Name == name;

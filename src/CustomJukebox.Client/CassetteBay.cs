@@ -42,6 +42,9 @@ internal static class CassetteBay
 
         /// <summary>The detached tape item, kept so an eject returns the same item.</summary>
         public Item Held;
+
+        /// <summary>The container the tape came from, so it goes back to the same place.</summary>
+        public IContainer Home;
     }
 
     private sealed class Session
@@ -138,13 +141,6 @@ internal static class CassetteBay
         }
     }
 
-    /// <summary>Called when the raid world goes away; nothing survives it.</summary>
-    internal static void Reset()
-    {
-        Sessions.Clear();
-        _nextCheck = 0f;
-    }
-
     /// <summary>Per-frame pass, throttled.</summary>
     internal static void Tick()
     {
@@ -189,9 +185,10 @@ internal static class CassetteBay
 
         Diag.Once($"[Jukebox] cassette controller type={itemController.GetType().Name}");
 
-        // The stash screen and the hideout use a plain controller; the recorder
-        // there is not carried gear, so the raid model does not apply yet.
-        if (!(itemController is EFT.Player.PlayerOwnerInventoryController))
+        // A raid recorder is driven by RaidDeck: the player plays a tape and the
+        // game reports the stop. Both reconcilers moving the same tape fought
+        // each other, so this one stays out of a raid.
+        if (itemController is EFT.Player.PlayerOwnerInventoryController)
         {
             return;
         }
@@ -298,12 +295,13 @@ internal static class CassetteBay
                     return;
                 }
 
-                if (!InventoryOps.TryDetach(itemController, item))
+                if (!InventoryOps.TryDetach(itemController, item, out var home))
                 {
                     return;
                 }
 
                 track.Held = item;
+                track.Home = home;
             }
 
             if (!CassetteStamp.Write(recorder, live))
@@ -312,7 +310,7 @@ internal static class CassetteBay
                 // without the stamp the tape would vanish on the next load.
                 if (track.Held != null)
                 {
-                    InventoryOps.TryAttach(itemController, track.Held);
+                    InventoryOps.TryAttach(itemController, track.Held, track.Home);
                     track.Held = null;
                 }
 
@@ -393,7 +391,7 @@ internal static class CassetteBay
             return false;
         }
 
-        if (!InventoryOps.TryAttach(itemController, item))
+        if (!InventoryOps.TryAttach(itemController, item, track.Home))
         {
             track.Held = item;
             Diag.Once(

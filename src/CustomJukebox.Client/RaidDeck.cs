@@ -52,6 +52,15 @@ internal static class RaidDeck
         /// <summary>The item taken out of the inventory, kept so a stop returns it.</summary>
         public Item Detached;
 
+        /// <summary>The container the tape came from, so it goes back to the same place.</summary>
+        public IContainer Home;
+
+        /// <summary>Time of the play request; a fresh hold is never thrown away.</summary>
+        public float Started;
+
+        /// <summary>Set once the first pass for this hold has been logged.</summary>
+        public bool LoggedPass;
+
         /// <summary>Set when the recorder and the inventory may disagree.</summary>
         public bool Dirty = true;
     }
@@ -83,6 +92,16 @@ internal static class RaidDeck
 
             var recorderId = recorder.Id.ToString();
             var hold = Find(recorderId);
+
+            // A new raid brings a new controller and new item objects, but the
+            // recorder keeps its id. A hold from the old raid must not be reused,
+            // or its tape from the dead raid would never go back.
+            if (hold != null && !SameOwner(hold.Owner, owner))
+            {
+                Holds.Remove(hold);
+                hold = null;
+            }
+
             if (hold == null)
             {
                 hold = new Hold();
@@ -94,6 +113,7 @@ internal static class RaidDeck
             hold.RecorderId = recorderId;
             hold.TapeId = SafeId(tape);
             hold.Track = track;
+            hold.Started = UnityEngine.Time.time;
             hold.Dirty = true;
 
             Diag.Once($"[Jukebox] raid play request tape={CassetteBay.Short(track)} recorder={CassetteBay.Short(recorderId)}");
@@ -102,17 +122,6 @@ internal static class RaidDeck
         {
             Diag.Once($"[Jukebox] raid play request failed: {ex.GetType().Name}: {ex.Message}");
         }
-    }
-
-    /// <summary>Raids end with the world; the stamps on the recorders are all that stays.</summary>
-    internal static void Reset()
-    {
-        if (Holds.Count > 0)
-        {
-            Diag.Once($"[Jukebox] raid holds reset while active, removed={Holds.Count}");
-        }
-
-        Holds.Clear();
     }
 
     /// <summary>Per-frame pass over the recorders that disagree with the inventory.</summary>
@@ -130,8 +139,6 @@ internal static class RaidDeck
         }
 
         _nextCheck = now + CheckInterval;
-
-        Diag.Once($"[Jukebox] raid tick active, holds={Holds.Count}");
 
         for (var i = Holds.Count - 1; i >= 0; i--)
         {
@@ -169,24 +176,34 @@ internal static class RaidDeck
             return true;
         }
 
+        if (!hold.LoggedPass)
+        {
+            hold.LoggedPass = true;
+            Diag.Always(
+                $"[Jukebox] raid pass start recorder={CassetteBay.Short(hold.RecorderId)} " +
+                $"tape={CassetteBay.Short(hold.Track)}");
+        }
+
         var items = CassetteBay.Collect(owner);
         var present = ContainsRecorder(items, hold.RecorderId);
         var stamp = CassetteStamp.Read(recorder);
         var desired = hold.Track;
 
         Diag.Once(
-            $"[Jukebox] raid pass: track={desired ?? "<none>"} stamp={stamp ?? "<none>"} " +
+            $"[Jukebox] raid pass recorder={CassetteBay.Short(hold.RecorderId)} " +
+            $"track={desired ?? "<none>"} stamp={stamp ?? "<none>"} " +
             $"present={present} items={items.Count} detached={hold.Detached != null} " +
             $"inventory={(owner.Inventory != null)}");
 
         if (desired == null)
         {
-            if (stamp == null)
+            if (stamp == null && hold.Detached == null)
             {
+                Unseat(owner, recorder);
                 return true;
             }
 
-            if (!present)
+            if (stamp != null && !present)
             {
                 // The recorder left the player while it was playing. The tape
                 // went with it and belongs to whoever holds the recorder now.
@@ -243,11 +260,12 @@ internal static class RaidDeck
                 return false;
             }
 
-            if (!InventoryOps.TryDetach(owner, item))
+            if (!InventoryOps.TryDetach(owner, item, out var home))
             {
                 return false;
             }
 
+            hold.Home = home;
             detachedNow = true;
         }
 
@@ -256,7 +274,7 @@ internal static class RaidDeck
             // Without the stamp the tape would vanish, so put it back.
             if (detachedNow)
             {
-                InventoryOps.TryAttach(owner, item);
+                InventoryOps.TryAttach(owner, item, hold.Home);
             }
 
             hold.Dirty = false;
@@ -265,6 +283,7 @@ internal static class RaidDeck
 
         hold.Detached = item;
         hold.Dirty = false;
+        Seat(owner, recorder, desired);
 
         Diag.Always(
             $"[Jukebox] raid recorder {CassetteBay.Short(hold.RecorderId)} holds " +
@@ -279,7 +298,7 @@ internal static class RaidDeck
         var item = hold.Detached;
         hold.Detached = null;
 
-        if (item == null)
+        if (item == null && trackKey != null)
         {
             item = TapeFactory.CreateTape(trackKey);
         }
@@ -290,7 +309,7 @@ internal static class RaidDeck
             return false;
         }
 
-        if (!InventoryOps.TryAttach(owner, item))
+        if (!InventoryOps.TryAttach(owner, item, hold.Home))
         {
             hold.Detached = item;
             Diag.Once(
@@ -300,10 +319,102 @@ internal static class RaidDeck
         }
 
         CassetteStamp.Clear(hold.Recorder);
+        Unseat(owner, hold.Recorder);
         Diag.Always(
             $"[Jukebox] raid recorder {CassetteBay.Short(hold.RecorderId)} released tape " +
             $"{CassetteBay.Short(trackKey)}");
         return true;
+    }
+
+    /// <summary>
+    /// Shows the track on the recorder's deck. The deck reads its loaded tape
+    /// from the recorder controller, which the game only fills in when the
+    /// player loads a tape by hand; without this the panel keeps the old name
+    /// after a tape returns.
+    /// </summary>
+    private static void Seat(InventoryController owner, RecorderItem recorder, string track)
+    {
+        try
+        {
+            var inserted = owner?.RecorderController?._insertedTapes;
+            if (inserted == null || recorder == null || string.IsNullOrEmpty(track))
+            {
+                return;
+            }
+
+            if (inserted.TryGetValue(recorder, out var current) && current != null)
+            {
+                if (CassetteBay.Same(
+                        CassetteBay.TrackKeyOf(ModTape.TapeId(current)),
+                        track))
+                {
+                    return;
+                }
+            }
+
+            var shadow = TapeFactory.CreateShadow(track);
+            if (shadow == null)
+            {
+                return;
+            }
+
+            inserted[recorder] = shadow;
+            Diag.Always(
+                $"[Jukebox] raid deck shows {CassetteBay.Short(track)} on recorder " +
+                $"{CassetteBay.Short(recorder.Id.ToString())}");
+        }
+        catch (Exception ex)
+        {
+            Diag.Once($"[Jukebox] raid deck seat failed: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    /// <summary>Takes our stand-in tape off the deck; the recorder is empty again.</summary>
+    private static void Unseat(InventoryController owner, RecorderItem recorder)
+    {
+        try
+        {
+            var inserted = owner?.RecorderController?._insertedTapes;
+            if (inserted == null || recorder == null)
+            {
+                return;
+            }
+
+            var id = recorder.Id.ToString();
+            List<RecorderItem> stale = null;
+
+            foreach (var pair in inserted)
+            {
+                var key = pair.Key;
+                if (key == null || !ModTape.IsModTape(pair.Value))
+                {
+                    continue;
+                }
+
+                if (!string.Equals(key.Id.ToString(), id, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                (stale ??= new List<RecorderItem>()).Add(key);
+            }
+
+            if (stale == null)
+            {
+                return;
+            }
+
+            foreach (var key in stale)
+            {
+                inserted.Remove(key);
+            }
+
+            Diag.Always($"[Jukebox] raid deck cleared recorder {CassetteBay.Short(id)}");
+        }
+        catch (Exception ex)
+        {
+            Diag.Once($"[Jukebox] raid deck unseat failed: {ex.GetType().Name}: {ex.Message}");
+        }
     }
 
     /// <summary>Stops whatever is playing through this controller.</summary>

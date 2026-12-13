@@ -10,6 +10,36 @@ using HarmonyLib;
 namespace CustomJukebox.Client;
 
 /// <summary>
+/// Remembers the tape the game itself just started playing in a raid. The stash
+/// fallback uses this to stay quiet: without it the tape was started twice and
+/// the two copies played over each other.
+/// </summary>
+internal static class RaidAudioMark
+{
+    private const float Window = 15f;
+
+    private static string _tapeId;
+
+    private static float _time = -1000f;
+
+    internal static void Note(string tapeId)
+    {
+        _tapeId = tapeId;
+        _time = UnityEngine.Time.time;
+    }
+
+    internal static bool PlayingNow(string tapeId)
+    {
+        if (string.IsNullOrEmpty(tapeId) || !string.Equals(_tapeId, tapeId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return UnityEngine.Time.time - _time < Window;
+    }
+}
+
+/// <summary>
 /// Audio for the recorder inside a raid is started here, not in UiRecorderController
 /// (that one only runs in the stash screen). The log line separates the cases:
 /// "clip" means the game resolved audio, "none" means the tape is configured but
@@ -70,27 +100,6 @@ internal static class RaidPlaybackDiag
 }
 
 /// <summary>
-/// The raid panel is handed the tape name and its duration once the game has
-/// resolved a clip. A zero duration means it resolved nothing.
-/// </summary>
-[HarmonyPatch(typeof(global::UI.RecorderRaidPanel), nameof(global::UI.RecorderRaidPanel.SetTape))]
-internal static class RaidTapePanelDiag
-{
-    [HarmonyPrefix]
-    private static void Prefix(string tapeName, float duration)
-    {
-        try
-        {
-            Diag.Always($"[Jukebox] raid panel SetTape name='{tapeName}' duration={duration:F2}s");
-        }
-        catch
-        {
-            // Diagnostic only.
-        }
-    }
-}
-
-/// <summary>
 /// Inventory-level audio entry point used by the hands controller. Present in
 /// both the stash and the raid controller, so the log proves which one ran.
 /// </summary>
@@ -109,6 +118,7 @@ internal static class RaidInventoryAudioDiag
 
             TrackCache.RequestDecode(tape.TapeId, true);
             TrackCache.TryGet(tape.TapeId, out var clip);
+            RaidAudioMark.Note(tape.TapeId);
             Diag.Always(
                 $"[Jukebox] PlayerInventoryController.PlayTapeAudio tapeId={tape.TapeId} " +
                 $"cached={(clip != null)} clipLength={(clip != null ? clip.length : 0f):F2}s " +

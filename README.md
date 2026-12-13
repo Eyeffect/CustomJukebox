@@ -92,8 +92,10 @@ not touch them.
 A loaded tape is not copied and not hidden in a slot. It **leaves the
 inventory** and the recorder carries its identity:
 
-- the recorder item is tagged (`upd.Tag`, `jbx:<24 hex track key>`), the same
-  per-item field the game already stores and syncs in item descriptors;
+- the recorder item is tagged (`upd.Tag`) with the track name, the same
+  per-item field the game already stores and syncs in item descriptors. The
+  game shows a tag as the item name, so a recorder that holds a tape reads
+  `Kino Gruppa Krovi Tape` and not an id;
 - the real tape item is detached on insert and kept alive in memory, so an
   eject returns the very same item (same id, same flags) instead of a copy;
 - inserting a second tape returns the first one, then detaches the new one;
@@ -105,11 +107,11 @@ inventory** and the recorder carries its identity:
   inventory tape wins and the stamp is dropped, so an eject can never mint a
   duplicate.
 
-The stamp is 28 characters: `jbx:` plus the 24 hex key. That is longer than the
-tag editor's own limit, but the limit only guards the editor: the tag field
-stores the name verbatim, the profile carries it as `upd.Tag.Name`, and the item
-descriptor hands it back unchanged. The mod writes the field directly and reads
-it back to confirm, so the deck never depends on the editor's rule.
+The tag holds the track name, and that name leads back to the track: on load
+the mod matches it against the `tracks` folder and gets the tape back. An older
+recorder tag in the first form (`jbx:` plus the 24 hex key) is still read, so a
+recorder from an earlier session keeps its tape. Two files with the same
+readable name would be ambiguous, and the file name is what the game shows.
 
 The stamp is the only state that outlives the raid. Nothing points back at the
 player who loaded the tape, so the recorder behaves like gear: drop it, trade
@@ -294,7 +296,7 @@ When a tape goes into the recorder and comes back out:
 [Jukebox] recorder <id> released tape <track>
 [Jukebox] recorder <id> seated stamped tape <track>
 [Jukebox] recorder <id> stamp <track> dropped: the tape is already in the inventory
-[Jukebox] recorder tag limit=<n>, stamp length=28, stored=full
+[Jukebox] recorder stamp '<track name>' length=<n> limit=<n> stored=full
 ```
 
 `raid recorder ... holds` means the played tape was detached in a raid and the
@@ -308,25 +310,66 @@ arrived with a tape inside (previous raid, or picked up from another player) had
 its deck populated again; `stamp ... dropped` means the same track was already an
 inventory item, so the recorder was emptied instead of minting a second tape.
 
+The mod remembers the container a tape came from and puts it back there. The
+game's own search for a free slot does not look at the pocket special slot or the
+secure container grids, so without that memory a stop answered
+`no free slot for tape ...` and the tape stayed out of the inventory. The same
+failed return also blocked a second tape: the swap waits for the first tape to
+land somewhere, so nothing was taken out of the inventory.
+
+Putting a tape back uses the game's own `AddAndRaiseEvents`, which adds the item
+and raises the add and refresh events together, so the open grid shows the tape
+at once instead of after the inventory screen is closed and opened again. Doing
+the add and the event by hand left the grid stale, and it also caused
+`SearchableSlotView ... can't process SafeOnItemAddedInvoke` errors when the tape
+went back into a pocket special slot.
+
+In a raid the mod also keeps the recorder's deck in step: `raid deck shows` means
+the stand-in tape was put on the deck so the panel reads loaded, and
+`raid deck cleared` means it was taken off when the tape went back. Without this
+the panel kept the old name after a stop or after the recorder was picked up
+again.
+
+The title shows the track name and then `Tape` (for example
+`Kino Gruppa Krovi Tape`), not the raw `jbx_<id>`. The name comes from the audio
+file name in the `tracks` folder.
+
+A mod tape has no entry in the game locale, so the game falls back to the tape
+id. The mod answers the name where the game asks for it, in one place
+(`TapeNames.Resolve`):
+
+- `LocalizationExtensions.LocalizedName` and `LocalizedShortName` (the
+template id overloads; the `Item` overloads are inlined in this build) return
+the track name for a mod tape, so the item title in the inventory and the lists
+is right;
+- `LocalizationManager.LocalizedValue` answers the same key when the locale
+dictionary has no entry for it.
+
+The line `locale key '<raw>' -> '<title>'` records the change. The name of the
+recorder itself comes from its tag, see the tape state section above.
+
 `scanned` is the number of distinct items the list search walked. A line with
 `added=0` while a tape is inside a recorder is expected: that tape is no longer
 an inventory item, so it is not listed. Vanilla does not list the inserted tape
 either. The first `FindTapes` of a session, made while the tape is still in a
 pocket or the stash, shows `added=1`.
 
-The first play after a game start logs `clip=<null>` even though the clip was
+The first play after a game start can log `clip=<null>` even though the clip was
 already decoded and served (`cached=True`, full length): the vanilla raid call
-returns before the panel's audio source holds the clip, so the panel would play
-silence. With `PlayFallback` on, the mod assigns the cached clip to that source
-and starts it (`fallback playback started`). Every later play resolves through
-the normal path and logs `clip=jbx_<id>`.
+returns before the panel's audio source holds the clip. In a raid the game plays
+the tape itself, so the fallback stays quiet and logs
+`fallback skipped for jbx_<id>: the game is already playing it`. Starting both
+copies played the track twice and sounded like a mess. The fallback only runs
+when the game started nothing, and then logs `fallback playback started`.
+
+The mod no longer hooks the raid world teardown. The game reported the same
+teardown thousands of times per frame, which ran a full inventory walk each time
+and filled the log with `raid world gone` lines. The reconcilers now work only
+from their own timer, and a hold from an old raid is dropped when a new raid
+plays a tape through the same recorder.
 
 A line `[Error] Cant find tape subtitle data` from the game means the stand-in
 tape has no template id. That build plays no sound.
-
-Lines `inventory.PlayTape called with a null tape` are harmless: the game calls
-that method with no tape when playback stops, which is how the mod knows to put
-the tape back.
 
 If the raid tape overlay shows a duration of `0` and closes immediately, the
 clip existed but had no samples - that is the asset-sweep case above, and the

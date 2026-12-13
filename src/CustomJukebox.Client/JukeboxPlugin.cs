@@ -58,19 +58,14 @@ public class JukeboxPlugin : BasePlugin
             typeof(RecorderHandlerCassetteHook),
             typeof(RecorderListCassetteHook),
             typeof(RecorderPlayCassetteHook),
-            typeof(RaidEndCassetteHook),
-            typeof(RaidDisposeCassetteHook),
             typeof(RaidPlayTapeHook),
             typeof(PlayTapeDiagnostics),
-            typeof(InventoryPlayTapeDiag),
-            typeof(RecorderPanelShowDiag),
             typeof(RecorderPanelPlayDiag),
-            typeof(RecorderPanelSoundDiag),
             typeof(RaidPlaybackDiag),
-            typeof(RaidTapePanelDiag),
+            typeof(TapeLocalizedNameByIdPatch),
+            typeof(TapeLocalizedShortNameByIdPatch),
+            typeof(TapeLocalizedValuePatch),
             typeof(RaidInventoryAudioDiag),
-            typeof(LocalizedTextDiag),
-            typeof(TapeDescriptionDiag),
             typeof(StudyProgressGuardPatch)
         })
         {
