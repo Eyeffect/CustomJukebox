@@ -92,11 +92,10 @@ not touch them.
 A loaded tape is not copied and not hidden in a slot. It **leaves the
 inventory** and the recorder carries its identity:
 
-- the recorder item is tagged (`upd.Tag`) with the track, the same per-item
-  field the game already stores and syncs in item descriptors. The game shows a
-  tag as the item name, so a recorder that holds a short-named tape reads
-  `Test Tone Tape`; a longer name does not fit the tag field (16 characters in
-  this build) and is stored as `jbx:` plus the start of the track key;
+- the recorder item is tagged (`upd.Tag`) with the track name, the same
+  per-item field the game already stores and syncs in item descriptors. The
+  game shows a tag as the item name, so a recorder that holds a tape reads
+  `Kino Gruppa Krovi Tape` and not an id;
 - the real tape item is detached on insert and kept alive in memory, so an
   eject returns the very same item (same id, same flags) instead of a copy;
 - inserting a second tape returns the first one, then detaches the new one;
@@ -108,13 +107,20 @@ inventory** and the recorder carries its identity:
   inventory tape wins and the stamp is dropped, so an eject can never mint a
   duplicate.
 
-The tag holds the track, not a name lookup only: a readable name that fits the
-field is matched against the `tracks` folder, and the compact form is resolved
-by key prefix. An older recorder tag in the first form (`jbx:` plus the full 24
-hex key) is still read, so a recorder from an earlier session keeps its tape.
-The full key needs 28 characters, more than the field takes, which is why the
-stamp was lost when the game rebuilt a dropped and picked-up recorder: the tag
-was rejected on load. The compact form is 15 characters and always fits.
+The tag holds the track name, and that name leads back to the track: on load
+the mod matches it against the `tracks` folder and gets the tape back. A key
+form written by an older build (`jbx:` plus the whole or the beginning of the
+24 hex key) is still read, and the deck rewrites such a tag as the name the
+first time it sees the recorder, so no id is ever shown.
+
+The game rebuilds an item when it is dropped and picked up, and the rebuilt
+recorder comes back without **any** tag: this was measured, a short
+`jbx:` stamp is lost exactly like a long name. The tag is not the thing that
+survives that trip, so the mod keeps the detached tape and its track in a raid
+hold, looks the live recorder up by id on every pass, and writes the stamp and
+the deck back when the recorder returns. Opening the recorder panel does the
+same from the hold. A recorder that leaves the raid in a profile still carries
+its tag for the next session, which is what the stash deck reads.
 
 The stamp is the only state that outlives the raid. Nothing points back at the
 player who loaded the tape, so the recorder behaves like gear: drop it, trade
@@ -306,7 +312,8 @@ When a tape goes into the recorder and comes back out:
 [Jukebox] recorder <id> released tape <track>
 [Jukebox] recorder <id> seated stamped tape <track>
 [Jukebox] recorder <id> stamp <track> dropped: the tape is already in the inventory
-[Jukebox] recorder stamp '<stamp>' length=<n> limit=<n>
+[Jukebox] recorder <id> stamp rewritten as '<track name>'
+[Jukebox] recorder stamp '<track name>'
 ```
 
 `raid recorder ... holds` means the played tape was detached in a raid and the
@@ -320,7 +327,9 @@ inventory)` means the cassette was detached and the recorder was stamped;
 `released` means it is back in the inventory; `seated` means a recorder that
 arrived with a tape inside (previous raid, or picked up from another player) had
 its deck populated again; `stamp ... dropped` means the same track was already an
-inventory item, so the recorder was emptied instead of minting a second tape.
+inventory item, so the recorder was emptied instead of minting a second tape;
+`stamp rewritten as` means an older key stamp on the recorder was replaced with
+the readable track name.
 
 The mod remembers the container a tape came from and puts it back there. The
 game's own search for a free slot does not look at the pocket special slot or the

@@ -7,6 +7,41 @@ using HarmonyLib;
 
 namespace CustomJukebox.Client;
 
+/// <summary>
+/// The recorder's tag is what the game shows as the item name. A recorder
+/// stamped by an older build carries the raw key in that tag, so the key would
+/// be drawn as its name. This runs before the inventory screen builds its item
+/// views and rewrites such a stamp as the track name.
+/// </summary>
+[HarmonyPatch(typeof(EFT.UI.InventoryScreen), "Show", new[]
+{
+    typeof(EFT.HealthSystem.IHealthController),
+    typeof(InventoryController),
+    typeof(EFT.Quests.QuestController),
+    typeof(EFT.Achievements.AchievementsController),
+    typeof(EFT.Prestige.PrestigeController),
+    typeof(CompoundItem),
+    typeof(EFT.UI.EInventoryTab),
+    typeof(EFT.IEftSession),
+    typeof(ItemContext),
+    typeof(bool)
+})]
+internal static class InventoryScreenStampHook
+{
+    [HarmonyPrefix]
+    private static void Prefix(InventoryController controller)
+    {
+        try
+        {
+            CassetteBay.UpgradeStamps(controller);
+        }
+        catch (Exception ex)
+        {
+            Diag.Once($"[Jukebox] inventory stamp hook failed: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+}
+
 /// <summary>Captures the game's item factory, the only way to rebuild a tape.</summary>
 [HarmonyPatch(typeof(ItemFactory), MethodType.Constructor, new[] { typeof(JsonType.ItemTemplates) })]
 internal static class ItemFactoryCaptureHook

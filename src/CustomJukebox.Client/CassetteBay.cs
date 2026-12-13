@@ -120,6 +120,8 @@ internal static class CassetteBay
                 return;
             }
 
+            UpgradeKeyStamp(recorder, stamp);
+
             if (FindTapeByTrack(Collect(controller._controller), stamp) != null)
             {
                 // The stamp and an inventory copy of the same tape cannot both
@@ -150,6 +152,66 @@ internal static class CassetteBay
         catch (Exception ex)
         {
             Diag.Once($"[Jukebox] cassette prepare failed: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Rewrites key-form stamps on the recorders the controller can see. The
+    /// inventory screen calls this before it draws item names, so a recorder
+    /// stamped by an older build shows the track name and never the key.
+    /// </summary>
+    internal static void UpgradeStamps(InventoryController itemController)
+    {
+        try
+        {
+            if (itemController == null)
+            {
+                return;
+            }
+
+            foreach (var item in Collect(itemController))
+            {
+                RecorderItem recorder;
+                try
+                {
+                    recorder = item.TryCast<RecorderItem>();
+                }
+                catch
+                {
+                    continue;
+                }
+
+                if (recorder == null || !CassetteStamp.IsKeyForm(recorder))
+                {
+                    continue;
+                }
+
+                var track = CassetteStamp.Read(recorder);
+                if (track != null)
+                {
+                    UpgradeKeyStamp(recorder, track);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Diag.Once($"[Jukebox] stamp upgrade failed: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    /// <summary>Puts the readable track name back on a recorder that carries a key.</summary>
+    private static void UpgradeKeyStamp(RecorderItem recorder, string track)
+    {
+        if (track == null || !CassetteStamp.IsKeyForm(recorder))
+        {
+            return;
+        }
+
+        if (CassetteStamp.Write(recorder, track))
+        {
+            Diag.Once(
+                $"[Jukebox] recorder {Short(recorder)} stamp rewritten as " +
+                $"'{TrackCache.DisplayName(SharedIds.TapePrefix + track)}'");
         }
     }
 
@@ -278,6 +340,13 @@ internal static class CassetteBay
 
         var stamp = CassetteStamp.Read(recorder);
         var live = tape != null ? TrackKeyOf(ModTape.TapeId(tape)) : null;
+
+        if (stamp != null && CassetteStamp.IsKeyForm(recorder))
+        {
+            // A key stamp from an older build reads as the key in the recorder
+            // name; rewrite it as the track name now that the folder is known.
+            UpgradeKeyStamp(recorder, stamp);
+        }
 
         if (live != null)
         {

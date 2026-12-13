@@ -6,34 +6,24 @@ namespace CustomJukebox.Client;
 
 /// <summary>
 /// A loaded tape lives with the recorder, not in a hidden slot. The recorder is
-/// stamped with the track key of the tape it holds, so the state travels with
-/// the item: dropping, trading or insuring the recorder carries the tape along,
-/// and another player's client can read the same stamp.
+/// stamped with the track it holds, so the state travels with the item:
+/// dropping, trading or insuring the recorder carries the tape along, and
+/// another player's client can read the same stamp.
 ///
 /// The stamp is a real item tag (<see cref="TagComponent"/>), the same field the
 /// game stores in <c>upd.Tag</c> and syncs in item descriptors, so it survives a
 /// profile save and is visible to other clients.
 ///
-/// The tag is also the recorder's shown name, so a track whose readable name
-/// fits the field is stamped with that name ("Test Tone Tape") and the name
-/// leads back to the track on load. The field has a hard length limit
-/// (<see cref="TagComponent.MAX_TAG_NAME_LENGTH"/>, 16 here) and the game
-/// enforces it when it rebuilds an item from its profile data, which is what
-/// made a longer name disappear on a drop and pickup. A name that does not fit
-/// is therefore written as <c>jbx:</c> plus as much of the track key as the
-/// field takes, and the key is resolved by prefix against the tracks folder.
+/// The tag is also the recorder's shown name, so it holds the track name ("Kino
+/// Gruppa Krovi Tape") and not an id. The name leads back to the track when the
+/// item loads. A key form (<c>jbx:</c> plus the whole or the beginning of the
+/// track key) is still read, so a recorder stamped by an older build keeps its
+/// tape, and the deck rewrites such a tag as the name when it sees it.
 /// </summary>
 internal static class CassetteStamp
 {
-    /// <summary>Stamp form: this prefix plus a full or shortened track key.</summary>
+    /// <summary>Key form of the stamp: this prefix plus a full or shortened track key.</summary>
     internal const string Prefix = "jbx:";
-
-    /// <summary>
-    /// Hex characters of the track key kept in the compact stamp. The field's
-    /// limit is read at runtime; the stamp stays one character under it so a
-    /// build that measures the terminator too still accepts the value.
-    /// </summary>
-    private const int CompactKeyChars = 11;
 
     private const int TagColor = 0;
 
@@ -59,8 +49,9 @@ internal static class CassetteStamp
             {
                 var body = name.Substring(Prefix.Length).Trim();
 
-                // A full key is the oldest form; a shortened key has to be
-                // resolved against the tracks folder.
+                // A full key is the original form; a shortened key was written
+                // by a build that tried to fit the tag field and is resolved
+                // against the tracks folder.
                 if (SharedIds.IsTrackKey(body))
                 {
                     return body.ToLowerInvariant();
@@ -69,7 +60,6 @@ internal static class CassetteStamp
                 return TrackCache.TrackForShortKey(body);
             }
 
-            // The tag is the track name when it was short enough to fit.
             var tapeId = TrackCache.KeyForName(name);
             return tapeId == null ? null : CassetteBay.TrackKeyOf(tapeId);
         }
@@ -77,6 +67,30 @@ internal static class CassetteStamp
         {
             Diag.Once($"[Jukebox] stamp read failed: {ex.GetType().Name}: {ex.Message}");
             return null;
+        }
+    }
+
+    /// <summary>
+    /// True when the tag holds a key instead of the readable track name. The
+    /// stash and raid decks rewrite those, so a recorder stamped by an older
+    /// build shows the track name again.
+    /// </summary>
+    internal static bool IsKeyForm(Item item)
+    {
+        try
+        {
+            if (item == null || !item.TryGetItemComponent<TagComponent>(out var tag) || tag == null)
+            {
+                return false;
+            }
+
+            var name = tag.Name;
+            return !string.IsNullOrEmpty(name)
+                && name.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
         }
     }
 
@@ -93,7 +107,10 @@ internal static class CassetteStamp
             var name = StampName(trackKey);
             if (name == null)
             {
-                Diag.Once($"[Jukebox] no stamp fits track {CassetteBay.Short(trackKey)}");
+                // No track name means the tracks folder no longer holds this
+                // file. Without a readable stamp the recorder would hold a tape
+                // nobody can name; the caller keeps the tape in the inventory.
+                Diag.Once($"[Jukebox] no track name for tape {CassetteBay.Short(trackKey)}; not stamping");
                 return false;
             }
 
@@ -110,15 +127,12 @@ internal static class CassetteStamp
             if (!_formatReported)
             {
                 _formatReported = true;
-                Diag.Always(
-                    $"[Jukebox] recorder stamp '{name}' length={name.Length} " +
-                    $"limit={TagComponent.MAX_TAG_NAME_LENGTH}");
+                Diag.Always($"[Jukebox] recorder stamp '{name}'");
             }
 
             if (!string.Equals(tag.Name, name, StringComparison.Ordinal))
             {
-                Diag.Once(
-                    $"[Jukebox] stamp '{name}' did not stick (stored '{tag.Name}')");
+                Diag.Once($"[Jukebox] stamp '{name}' did not stick (stored '{tag.Name}')");
                 return false;
             }
 
@@ -132,31 +146,12 @@ internal static class CassetteStamp
     }
 
     /// <summary>
-    /// The value written into the tag. The readable name is used only when it
-    /// fits and leads back to this exact track; otherwise the prefix plus the
-    /// beginning of the key, which always fits and needs no name lookup.
+    /// The tag value: the track name, which is also what the recorder shows and
+    /// what the game stores in the profile. The name leads back to the track
+    /// through the tracks folder.
     /// </summary>
-    private static string StampName(string trackKey)
-    {
-        var limit = TagComponent.MAX_TAG_NAME_LENGTH;
-        if (limit <= Prefix.Length)
-        {
-            return null;
-        }
-
-        var readable = TrackCache.DisplayName(SharedIds.TapePrefix + trackKey);
-        if (!string.IsNullOrEmpty(readable)
-            && readable.Length <= limit
-            && CassetteBay.Same(
-                CassetteBay.TrackKeyOf(TrackCache.KeyForName(readable)),
-                trackKey))
-        {
-            return readable;
-        }
-
-        var room = Math.Min(CompactKeyChars, Math.Min(limit - Prefix.Length, trackKey.Length));
-        return Prefix + trackKey.Substring(0, room);
-    }
+    private static string StampName(string trackKey) =>
+        TrackCache.DisplayName(SharedIds.TapePrefix + trackKey);
 
     /// <summary>Removes the mod stamp, leaving any unrelated user tag alone.</summary>
     internal static bool Clear(Item item)
