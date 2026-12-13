@@ -8,6 +8,8 @@ using BepInEx.Logging;
 
 using CommonAssets.Scripts.Audio;
 
+using CustomJukebox.Audio;
+
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 
 using UnityEngine;
@@ -33,10 +35,12 @@ internal static class TrackCache
 
     private static readonly Dictionary<string, AudioClip> Clips = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, string> SourceFiles = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, string> Names = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Readable name for a tape: the file name without its extension, then
-    /// "Tape". The recorder panel otherwise shows the raw tape id.
+    /// Readable name for a tape: the audio tags ("Artist - Title") when the file
+    /// carries them, the file name otherwise, then " Tape". The recorder panel
+    /// otherwise shows the raw tape id.
     /// </summary>
     internal static string DisplayName(string tapeId)
     {
@@ -45,6 +49,19 @@ internal static class TrackCache
             return null;
         }
 
+        var name = Names.TryGetValue(tapeId, out var tagged) && !string.IsNullOrEmpty(tagged)
+            ? tagged
+            : FileNameDisplay(path);
+
+        return string.IsNullOrEmpty(name) ? null : name + " Tape";
+    }
+
+    /// <summary>
+    /// Name built from the file name. Used when the file has no tags, and to keep
+    /// stamps written before tag naming resolvable.
+    /// </summary>
+    private static string FileNameDisplay(string path)
+    {
         var name = Path.GetFileNameWithoutExtension(path);
         if (string.IsNullOrEmpty(name))
         {
@@ -64,12 +81,13 @@ internal static class TrackCache
             words[i] = char.ToUpperInvariant(word[0]) + word.Substring(1);
         }
 
-        return string.Join(' ', words) + " Tape";
+        return string.Join(' ', words);
     }
 
     /// <summary>
     /// Track id for a readable name. The recorder stores the name of the tape it
-    /// holds, so the name has to lead back to the track when the item loads.
+    /// holds, so the name has to lead back to the track when the item loads. A
+    /// name shared by two tracks resolves to nothing instead of guessing.
     /// </summary>
     internal static string KeyForName(string name)
     {
@@ -78,15 +96,38 @@ internal static class TrackCache
             return null;
         }
 
-        foreach (var tapeId in SourceFiles.Keys)
+        string match = null;
+
+        foreach (var pair in SourceFiles)
         {
-            if (string.Equals(DisplayName(tapeId), name, StringComparison.OrdinalIgnoreCase))
+            if (!HasName(pair.Key, pair.Value, name))
             {
-                return tapeId;
+                continue;
             }
+
+            if (match != null)
+            {
+                Diag.Once($"[Jukebox] name '{name}' matches more than one track, leaving it unresolved");
+                return null;
+            }
+
+            match = pair.Key;
         }
 
-        return null;
+        return match;
+    }
+
+    /// <summary>True when the given name is this track's tag name or its file-name name.</summary>
+    private static bool HasName(string tapeId, string path, string name)
+    {
+        if (string.Equals(DisplayName(tapeId), name, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var fileName = FileNameDisplay(path);
+        return fileName != null
+            && string.Equals(fileName + " Tape", name, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>True when the tracks folder holds an audio file for this tape id.</summary>
@@ -183,6 +224,7 @@ internal static class TrackCache
 
         Clips.Clear();
         SourceFiles.Clear();
+        Names.Clear();
         LastUsed.Clear();
         Pending.Clear();
         Queue.Clear();
@@ -204,10 +246,27 @@ internal static class TrackCache
         foreach (var file in files)
         {
             var name = Path.GetFileName(file);
-            SourceFiles[SharedIds.TapeIdFor(name)] = file;
+            var tapeId = SharedIds.TapeIdFor(name);
+            SourceFiles[tapeId] = file;
+
+            // The tape is named after its tags, the same strings the server puts
+            // in the item locale, so the client and the server say the same name.
+            var tags = AudioTagsReader.Read(file);
+            if (tags.Title == null && tags.Artist == null)
+            {
+                continue;
+            }
+
+            var display = TapeNaming.Resolve(file, tags).Display;
+            if (!string.IsNullOrEmpty(display))
+            {
+                Names[tapeId] = display;
+            }
         }
 
-        Log?.LogInfo($"[Jukebox] indexed {SourceFiles.Count} track(s) in {TracksFolder}");
+        Log?.LogInfo(
+            $"[Jukebox] indexed {SourceFiles.Count} track(s), " +
+            $"{Names.Count} named from tags, in {TracksFolder}");
     }
 
     /// <summary>

@@ -14,11 +14,11 @@ namespace CustomJukebox.Client;
 /// game stores in <c>upd.Tag</c> and syncs in item descriptors, so it survives a
 /// profile save and is visible to other clients.
 ///
-/// The tag is also the recorder's shown name, so it holds the track name ("Kino
-/// Gruppa Krovi Tape") and not an id. The name leads back to the track when the
-/// item loads. A key form (<c>jbx:</c> plus the whole or the beginning of the
-/// track key) is still read, so a recorder stamped by an older build keeps its
-/// tape, and the deck rewrites such a tag as the name when it sees it.
+/// The tag is also the recorder's shown name, so it holds the track name ("Кино
+/// - Группа крови Tape") and not an id. The name leads back to the track when
+/// the item loads. A key form (<c>jbx:</c> plus the whole or the beginning of
+/// the track key) is still read, so a recorder stamped by an older build keeps
+/// its tape, and the deck rewrites such a tag as the name when it sees it.
 /// </summary>
 internal static class CassetteStamp
 {
@@ -70,27 +70,18 @@ internal static class CassetteStamp
         }
     }
 
-    /// <summary>
-    /// True when the tag holds a key instead of the readable track name. The
-    /// stash and raid decks rewrite those, so a recorder stamped by an older
-    /// build shows the track name again.
-    /// </summary>
-    internal static bool IsKeyForm(Item item)
+    /// <summary>The tag text as stored on the item, or null.</summary>
+    internal static string Raw(Item item)
     {
         try
         {
-            if (item == null || !item.TryGetItemComponent<TagComponent>(out var tag) || tag == null)
-            {
-                return false;
-            }
-
-            var name = tag.Name;
-            return !string.IsNullOrEmpty(name)
-                && name.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase);
+            return item != null && item.TryGetItemComponent<TagComponent>(out var tag) && tag != null
+                ? tag.Name
+                : null;
         }
         catch
         {
-            return false;
+            return null;
         }
     }
 

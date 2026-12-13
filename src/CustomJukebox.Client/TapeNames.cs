@@ -10,9 +10,9 @@ namespace CustomJukebox.Client;
 /// One place where a mod tape becomes a readable track name.
 ///
 /// The game asks the item and the locale for a tape's name, so the name is
-/// answered there instead of on a label: a mod tape reports "Kino Gruppa Krovi
-/// Tape" as its name, and every screen that shows the tape (recorder panel,
-/// progress notification, inventory tooltip) gets the same text.
+/// answered there instead of on a label: a mod tape reports its tag-based name
+/// ("Кино - Группа крови Tape"), and every screen that shows the tape (recorder
+/// panel, progress notification, inventory tooltip) gets the same text.
 /// </summary>
 internal static class TapeNames
 {

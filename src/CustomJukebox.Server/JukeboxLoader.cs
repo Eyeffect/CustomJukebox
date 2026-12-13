@@ -9,6 +9,8 @@ using System.Threading.Tasks;
 
 using HarmonyLib;
 
+using CustomJukebox.Audio;
+
 using SPTarkov.Common.Models.Logging;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.DI;

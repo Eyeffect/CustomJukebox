@@ -12,6 +12,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\Shared\AudioTags.cs" Link="AudioTags.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Reference Include="BepInEx.Core">
       <HintPath>$(BepDir)\core\BepInEx.Core.dll</HintPath>
       <Private>false</Private>

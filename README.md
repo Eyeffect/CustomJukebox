@@ -55,8 +55,8 @@ Two halves that share one deterministic id scheme:
 
 **Client** (`CustomJukebox.Client.dll`, `BepInEx/plugins/CustomJukebox/`)
 
-1. Indexes the folder at game start - file name to `jbx_...` id. Nothing is
-   decoded yet.
+1. Indexes the folder at game start - file name to `jbx_...` id - and reads
+   each file's tags for the tape's shown name. Nothing is decoded yet.
 2. Decodes a tape **when it is about to be played**: inserting it into the
    recorder, opening the recorder panel, or pressing play. WAV is parsed in
    managed code; everything else goes through the Windows Media Foundation
@@ -95,7 +95,7 @@ inventory** and the recorder carries its identity:
 - the recorder item is tagged (`upd.Tag`) with the track name, the same
   per-item field the game already stores and syncs in item descriptors. The
   game shows a tag as the item name, so a recorder that holds a tape reads
-  `Kino Gruppa Krovi Tape` and not an id;
+  `Кино - Группа крови Tape` and not an id;
 - the real tape item is detached on insert and kept alive in memory, so an
   eject returns the very same item (same id, same flags) instead of a copy;
 - inserting a second tape returns the first one, then detaches the new one;
@@ -108,10 +108,12 @@ inventory** and the recorder carries its identity:
   duplicate.
 
 The tag holds the track name, and that name leads back to the track: on load
-the mod matches it against the `tracks` folder and gets the tape back. A key
-form written by an older build (`jbx:` plus the whole or the beginning of the
-24 hex key) is still read, and the deck rewrites such a tag as the name the
-first time it sees the recorder, so no id is ever shown.
+the mod matches it against the `tracks` folder and gets the tape back. Both the
+tag-derived name and the older file-name name are accepted, so a recorder saved
+by an earlier build keeps its tape. A key form written by an older build (`jbx:`
+plus the whole or the beginning of the 24 hex key) is still read, and the deck
+rewrites such a tag as the name the first time it sees the recorder, so no id is
+ever shown.
 
 The game rebuilds an item when it is dropped and picked up, and the rebuilt
 recorder comes back without **any** tag: this was measured, a short
@@ -274,7 +276,7 @@ Client log (`BepInEx/LogOutput.log`):
 
 ```
 [Jukebox] loaded, tracks folder: ...
-[Jukebox] indexed 2 track(s) in ...
+[Jukebox] indexed 2 track(s), 1 named from tags, in ...
 [Jukebox] decoding kino-gruppa-krovi.mp3 -> jbx_<id> (playback)
 [Jukebox] ready: kino-gruppa-krovi.mp3 -> jbx_<id> (286.7s, 44100 Hz, 2 ch)
 ```
@@ -351,9 +353,11 @@ the stand-in tape was put on the deck so the panel reads loaded, and
 the panel kept the old name after a stop or after the recorder was picked up
 again.
 
-The title shows the track name and then `Tape` (for example
-`Kino Gruppa Krovi Tape`), not the raw `jbx_<id>`. The name comes from the audio
-file name in the `tracks` folder.
+The title shows the track name from the audio tags and then `Tape` (for example
+`Кино - Группа крови Tape`), not the raw `jbx_<id>`. The client reads the same
+title/artist tags the server does, so a tagged file is named the same on both
+sides; a file without tags falls back to the cleaned file name
+(`kino-gruppa-krovi` becomes `Kino Gruppa Krovi Tape`).
 
 A mod tape has no entry in the game locale, so the game falls back to the tape
 id. The mod answers the name where the game asks for it, in one place

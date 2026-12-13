@@ -120,7 +120,7 @@ internal static class CassetteBay
                 return;
             }
 
-            UpgradeKeyStamp(recorder, stamp);
+            UpgradeStampName(recorder, stamp);
 
             if (FindTapeByTrack(Collect(controller._controller), stamp) != null)
             {
@@ -156,9 +156,10 @@ internal static class CassetteBay
     }
 
     /// <summary>
-    /// Rewrites key-form stamps on the recorders the controller can see. The
+    /// Rewrites the stamps of the recorders the controller can see. The
     /// inventory screen calls this before it draws item names, so a recorder
-    /// stamped by an older build shows the track name and never the key.
+    /// stamped by an older build shows the current track name, never a key or a
+    /// stale file-name name.
     /// </summary>
     internal static void UpgradeStamps(InventoryController itemController)
     {
@@ -181,7 +182,7 @@ internal static class CassetteBay
                     continue;
                 }
 
-                if (recorder == null || !CassetteStamp.IsKeyForm(recorder))
+                if (recorder == null)
                 {
                     continue;
                 }
@@ -189,7 +190,7 @@ internal static class CassetteBay
                 var track = CassetteStamp.Read(recorder);
                 if (track != null)
                 {
-                    UpgradeKeyStamp(recorder, track);
+                    UpgradeStampName(recorder, track);
                 }
             }
         }
@@ -199,19 +200,33 @@ internal static class CassetteBay
         }
     }
 
-    /// <summary>Puts the readable track name back on a recorder that carries a key.</summary>
-    private static void UpgradeKeyStamp(RecorderItem recorder, string track)
+    /// <summary>
+    /// Puts the current track name on the recorder when the tag still holds a
+    /// key or a name written before tag naming (a file-name name). The recorder
+    /// shows its tag as the item name, so this keeps the shown name in step with
+    /// the tracks folder.
+    /// </summary>
+    private static void UpgradeStampName(RecorderItem recorder, string track)
     {
-        if (track == null || !CassetteStamp.IsKeyForm(recorder))
+        if (track == null)
+        {
+            return;
+        }
+
+        var name = TrackCache.DisplayName(SharedIds.TapePrefix + track);
+        if (name == null)
+        {
+            return;
+        }
+
+        if (string.Equals(CassetteStamp.Raw(recorder), name, StringComparison.Ordinal))
         {
             return;
         }
 
         if (CassetteStamp.Write(recorder, track))
         {
-            Diag.Once(
-                $"[Jukebox] recorder {Short(recorder)} stamp rewritten as " +
-                $"'{TrackCache.DisplayName(SharedIds.TapePrefix + track)}'");
+            Diag.Once($"[Jukebox] recorder {Short(recorder)} stamp rewritten as '{name}'");
         }
     }
 
@@ -341,11 +356,11 @@ internal static class CassetteBay
         var stamp = CassetteStamp.Read(recorder);
         var live = tape != null ? TrackKeyOf(ModTape.TapeId(tape)) : null;
 
-        if (stamp != null && CassetteStamp.IsKeyForm(recorder))
+        if (stamp != null)
         {
-            // A key stamp from an older build reads as the key in the recorder
-            // name; rewrite it as the track name now that the folder is known.
-            UpgradeKeyStamp(recorder, stamp);
+            // A stamp written before tag naming (a key, or the old file-name
+            // name) is rewritten now that the track's tags are known.
+            UpgradeStampName(recorder, stamp);
         }
 
         if (live != null)

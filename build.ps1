@@ -18,7 +18,7 @@ if (-not (Test-Path $csc))   { throw "Missing Roslyn compiler: $csc" }
 New-Item -ItemType Directory -Force $out | Out-Null
 
 function Invoke-Build {
-    param([string]$Out, [string]$Src, [string[]]$References)
+    param([string]$Out, [string]$Src, [string[]]$References, [string[]]$Shared = @())
 
     $args = @(
         $csc,
@@ -34,7 +34,9 @@ function Invoke-Build {
 
     foreach ($r in $References) { $args += "-r:$r" }
 
-    $sources = Get-ChildItem -Path $Src -Filter *.cs -Recurse | ForEach-Object { $_.FullName }
+    $sources = @()
+    $sources += Get-ChildItem -Path $Src -Filter *.cs -Recurse | ForEach-Object { $_.FullName }
+    foreach ($s in $Shared) { $sources += $s }
     foreach ($s in $sources) { $args += $s }
 
     & dotnet @args
@@ -56,6 +58,7 @@ $sptRefs = @(
 Invoke-Build `
     -Out (Join-Path $out "CustomJukebox.Server.dll") `
     -Src $serverSrc `
+    -Shared @(Join-Path $root "src\Shared\AudioTags.cs") `
     -References ($netRefs + $sptRefs)
 
 # --- Client ---------------------------------------------------------------
@@ -83,6 +86,7 @@ $clientRefs = @(
 Invoke-Build `
     -Out (Join-Path $out "CustomJukebox.Client.dll") `
     -Src $clientSrc `
+    -Shared @(Join-Path $root "src\Shared\AudioTags.cs") `
     -References ($netRefs + $clientRefs)
 
 Write-Host "Built:" (Get-ChildItem $out | Select-Object -ExpandProperty Name) -Separator "`n  "
