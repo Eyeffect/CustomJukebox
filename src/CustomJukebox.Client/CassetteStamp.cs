@@ -14,8 +14,8 @@ namespace CustomJukebox.Client;
 /// game stores in <c>upd.Tag</c> and syncs in item descriptors, so it survives a
 /// profile save and is visible to other clients.
 ///
-/// The tag is also the recorder's shown name, so it holds the track name ("Кино
-/// - Группа крови Tape") and not an id. The name leads back to the track when
+/// The tag is also the recorder's shown name, so it holds the track name
+/// ("Кино - Группа крови") and not an id. The name leads back to the track when
 /// the item loads. A key form (<c>jbx:</c> plus the whole or the beginning of
 /// the track key) is still read, so a recorder stamped by an older build keeps
 /// its tape, and the deck rewrites such a tag as the name when it sees it.

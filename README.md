@@ -95,7 +95,7 @@ inventory** and the recorder carries its identity:
 - the recorder item is tagged (`upd.Tag`) with the track name, the same
   per-item field the game already stores and syncs in item descriptors. The
   game shows a tag as the item name, so a recorder that holds a tape reads
-  `Кино - Группа крови Tape` and not an id;
+  `Кино - Группа крови` and not an id;
 - the real tape item is detached on insert and kept alive in memory, so an
   eject returns the very same item (same id, same flags) instead of a copy;
 - inserting a second tape returns the first one, then detaches the new one;
@@ -353,11 +353,11 @@ the stand-in tape was put on the deck so the panel reads loaded, and
 the panel kept the old name after a stop or after the recorder was picked up
 again.
 
-The title shows the track name from the audio tags and then `Tape` (for example
-`Кино - Группа крови Tape`), not the raw `jbx_<id>`. The client reads the same
+The title shows the track name from the audio tags (for example
+`Кино - Группа крови`), not the raw `jbx_<id>`. The client reads the same
 title/artist tags the server does, so a tagged file is named the same on both
 sides; a file without tags falls back to the cleaned file name
-(`kino-gruppa-krovi` becomes `Kino Gruppa Krovi Tape`).
+(`kino-gruppa-krovi` becomes `Kino Gruppa Krovi`).
 
 A mod tape has no entry in the game locale, so the game falls back to the tape
 id. The mod answers the name where the game asks for it, in one place

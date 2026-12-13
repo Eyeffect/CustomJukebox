@@ -39,8 +39,8 @@ internal static class TrackCache
 
     /// <summary>
     /// Readable name for a tape: the audio tags ("Artist - Title") when the file
-    /// carries them, the file name otherwise, then " Tape". The recorder panel
-    /// otherwise shows the raw tape id.
+    /// carries them, the file name otherwise. The recorder panel otherwise shows
+    /// the raw tape id.
     /// </summary>
     internal static string DisplayName(string tapeId)
     {
@@ -53,7 +53,7 @@ internal static class TrackCache
             ? tagged
             : FileNameDisplay(path);
 
-        return string.IsNullOrEmpty(name) ? null : name + " Tape";
+        return string.IsNullOrEmpty(name) ? null : name;
     }
 
     /// <summary>
@@ -117,18 +117,24 @@ internal static class TrackCache
         return match;
     }
 
-    /// <summary>True when the given name is this track's tag name or its file-name name.</summary>
+    /// <summary>
+    /// True when the given name is this track's tag name or its file-name name.
+    /// The forms with a trailing " Tape" are the stamps written before the suffix
+    /// was dropped, so an older recorder keeps its tape.
+    /// </summary>
     private static bool HasName(string tapeId, string path, string name)
     {
-        if (string.Equals(DisplayName(tapeId), name, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
+        var current = DisplayName(tapeId);
         var fileName = FileNameDisplay(path);
-        return fileName != null
-            && string.Equals(fileName + " Tape", name, StringComparison.OrdinalIgnoreCase);
+
+        return Matches(current, name)
+            || Matches(current == null ? null : current + " Tape", name)
+            || Matches(fileName, name)
+            || Matches(fileName == null ? null : fileName + " Tape", name);
     }
+
+    private static bool Matches(string candidate, string name) =>
+        candidate != null && string.Equals(candidate, name, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>True when the tracks folder holds an audio file for this tape id.</summary>
     internal static bool HasTrack(string tapeId) =>
