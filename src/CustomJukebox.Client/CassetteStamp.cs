@@ -14,18 +14,23 @@ namespace CustomJukebox.Client;
 /// game stores in <c>upd.Tag</c> and syncs in item descriptors, so it survives a
 /// profile save and is visible to other clients.
 ///
-/// The tag is also the recorder's shown name, so it holds the track name ("Kino
-/// Gruppa Krovi Tape") and not an id. The name leads back to the track when the
-/// item loads, so an older tag with the raw key is still read.
+/// The tag is also the recorder's shown name, so a track whose readable name
+/// fits the field is stamped with that name ("Test Tone Tape") and the name
+/// leads back to the track on load. The field has a hard length limit
+/// (<see cref="TagComponent.MAX_TAG_NAME_LENGTH"/>, 16 here) and the game
+/// enforces it when it rebuilds an item from its profile data, which is what
+/// made a longer name disappear on a drop and pickup. A name that does not fit
+/// is therefore written as <c>jbx:</c> plus as much of the track key as the
+/// field takes, and the key is resolved by prefix against the tracks folder.
 /// </summary>
 internal static class CassetteStamp
 {
-    /// <summary>Old tag form: this prefix plus the 24 hex track key.</summary>
+    /// <summary>Stamp form: this prefix plus a full or shortened track key.</summary>
     internal const string Prefix = "jbx:";
 
     private const int TagColor = 0;
 
-    private static bool _limitReported;
+    private static bool _formatReported;
 
     /// <summary>Track key stamped on the item, or null.</summary>
     internal static string Read(Item item)
@@ -45,12 +50,21 @@ internal static class CassetteStamp
 
             if (name.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase))
             {
-                var old = name.Substring(Prefix.Length).Trim();
-                return SharedIds.IsTrackKey(old) ? old.ToLowerInvariant() : null;
+                var body = name.Substring(Prefix.Length).Trim();
+
+                // A full key is the oldest form; a shortened key has to be
+                // resolved against the tracks folder.
+                if (SharedIds.IsTrackKey(body))
+                {
+                    return body.ToLowerInvariant();
+                }
+
+                return TrackCache.TrackForShortKey(body);
             }
 
+            // The tag is the track name when it was short enough to fit.
             var tapeId = TrackCache.KeyForName(name);
-            return tapeId == null ? null : tapeId.Substring(SharedIds.TapePrefix.Length);
+            return tapeId == null ? null : CassetteBay.TrackKeyOf(tapeId);
         }
         catch (Exception ex)
         {
@@ -69,6 +83,13 @@ internal static class CassetteStamp
                 return false;
             }
 
+            var name = StampName(trackKey);
+            if (name == null)
+            {
+                Diag.Once($"[Jukebox] no stamp fits track {CassetteBay.Short(trackKey)}");
+                return false;
+            }
+
             var tag = item.TryGetItemComponent<TagComponent>(out var existing) ? existing : null;
             if (tag == null)
             {
@@ -76,32 +97,58 @@ internal static class CassetteStamp
                 item.Components.Add(tag);
             }
 
-            // The tag is the recorder's shown name, so it is the track name.
-            var name = TrackCache.DisplayName(SharedIds.TapePrefix + trackKey) ?? Prefix + trackKey;
-            var limit = TagComponent.MAX_TAG_NAME_LENGTH;
-
-            // The tag editor enforces a shorter limit than the stamp needs, but
-            // the field itself stores any string: the profile carries the name
-            // verbatim and every client reads it back. Write it and verify, and
-            // only fall back when the value really does not stick.
             tag.Name = name;
             tag.Color = TagColor;
 
-            if (!_limitReported)
+            if (!_formatReported)
             {
-                _limitReported = true;
+                _formatReported = true;
                 Diag.Always(
                     $"[Jukebox] recorder stamp '{name}' length={name.Length} " +
-                    $"limit={limit} stored={(tag.Name == name ? "full" : "shortened")}");
+                    $"limit={TagComponent.MAX_TAG_NAME_LENGTH}");
             }
 
-            return tag.Name == name;
+            if (!string.Equals(tag.Name, name, StringComparison.Ordinal))
+            {
+                Diag.Once(
+                    $"[Jukebox] stamp '{name}' did not stick (stored '{tag.Name}')");
+                return false;
+            }
+
+            return CassetteBay.Same(Read(item), trackKey);
         }
         catch (Exception ex)
         {
             Diag.Once($"[Jukebox] stamp write failed: {ex.GetType().Name}: {ex.Message}");
             return false;
         }
+    }
+
+    /// <summary>
+    /// The value written into the tag. The readable name is used only when it
+    /// fits and leads back to this exact track; otherwise the prefix plus the
+    /// beginning of the key, which always fits and needs no name lookup.
+    /// </summary>
+    private static string StampName(string trackKey)
+    {
+        var limit = TagComponent.MAX_TAG_NAME_LENGTH;
+        if (limit <= Prefix.Length)
+        {
+            return null;
+        }
+
+        var readable = TrackCache.DisplayName(SharedIds.TapePrefix + trackKey);
+        if (!string.IsNullOrEmpty(readable)
+            && readable.Length <= limit
+            && CassetteBay.Same(
+                CassetteBay.TrackKeyOf(TrackCache.KeyForName(readable)),
+                trackKey))
+        {
+            return readable;
+        }
+
+        var room = Math.Min(limit - Prefix.Length, trackKey.Length);
+        return Prefix + trackKey.Substring(0, room);
     }
 
     /// <summary>Removes the mod stamp, leaving any unrelated user tag alone.</summary>

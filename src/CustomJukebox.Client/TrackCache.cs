@@ -92,6 +92,49 @@ internal static class TrackCache
     /// <summary>True when the tracks folder holds an audio file for this tape id.</summary>
     internal static bool HasTrack(string tapeId) =>
         !string.IsNullOrEmpty(tapeId) && SourceFiles.ContainsKey(tapeId);
+
+    /// <summary>
+    /// Full track key for a shortened one (the beginning of a key), when exactly
+    /// one indexed track matches. A recorder stamp has to fit the item tag's
+    /// length limit, so it carries only the start of the key; an ambiguous
+    /// prefix is treated as unknown instead of guessing.
+    /// </summary>
+    internal static string TrackForShortKey(string shortKey)
+    {
+        if (string.IsNullOrEmpty(shortKey) || shortKey.Length >= 24)
+        {
+            return null;
+        }
+
+        foreach (var c in shortKey)
+        {
+            if (!char.IsAsciiHexDigit(c))
+            {
+                return null;
+            }
+        }
+
+        string match = null;
+
+        foreach (var tapeId in SourceFiles.Keys)
+        {
+            var key = tapeId.Substring(SharedIds.TapePrefix.Length);
+            if (!key.StartsWith(shortKey, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (match != null)
+            {
+                return null;
+            }
+
+            match = key;
+        }
+
+        return match;
+    }
+
     private static readonly Dictionary<string, float> LastUsed = new(StringComparer.Ordinal);
     private static readonly HashSet<string> Pending = new(StringComparer.Ordinal);
     private static readonly List<PendingLoad> Queue = new();

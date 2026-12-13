@@ -105,6 +105,18 @@ internal static class CassetteBay
             var stamp = CassetteStamp.Read(recorder);
             if (stamp == null)
             {
+                // The game rebuilds an item when it is dropped and picked up,
+                // and a rebuilt recorder can come back without its tag. The raid
+                // deck still holds the tape at that point, so the stamp is
+                // written again from there before the deck is read.
+                if (RaidDeck.TryRestore(controller._controller, recorder, out var restored))
+                {
+                    stamp = restored;
+                }
+            }
+
+            if (stamp == null)
+            {
                 return;
             }
 
@@ -542,6 +554,39 @@ internal static class CassetteBay
         {
             // A released wrapper is not a reason to stop the pass.
         }
+    }
+
+    /// <summary>The live recorder item with this id, or null when it is not in the inventory.</summary>
+    internal static RecorderItem FindRecorder(List<Item> items, string recorderId)
+    {
+        if (string.IsNullOrEmpty(recorderId))
+        {
+            return null;
+        }
+
+        foreach (var item in items)
+        {
+            try
+            {
+                if (item == null
+                    || !string.Equals(item.Id.ToString(), recorderId, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var recorder = item.TryCast<RecorderItem>();
+                if (recorder != null)
+                {
+                    return recorder;
+                }
+            }
+            catch
+            {
+                // Skip released wrappers.
+            }
+        }
+
+        return null;
     }
 
     internal static Item FindTape(List<Item> items, MongoID id)

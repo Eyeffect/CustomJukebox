@@ -92,10 +92,11 @@ not touch them.
 A loaded tape is not copied and not hidden in a slot. It **leaves the
 inventory** and the recorder carries its identity:
 
-- the recorder item is tagged (`upd.Tag`) with the track name, the same
-  per-item field the game already stores and syncs in item descriptors. The
-  game shows a tag as the item name, so a recorder that holds a tape reads
-  `Kino Gruppa Krovi Tape` and not an id;
+- the recorder item is tagged (`upd.Tag`) with the track, the same per-item
+  field the game already stores and syncs in item descriptors. The game shows a
+  tag as the item name, so a recorder that holds a short-named tape reads
+  `Test Tone Tape`; a longer name does not fit the tag field (16 characters in
+  this build) and is stored as `jbx:` plus the start of the track key;
 - the real tape item is detached on insert and kept alive in memory, so an
   eject returns the very same item (same id, same flags) instead of a copy;
 - inserting a second tape returns the first one, then detaches the new one;
@@ -107,11 +108,13 @@ inventory** and the recorder carries its identity:
   inventory tape wins and the stamp is dropped, so an eject can never mint a
   duplicate.
 
-The tag holds the track name, and that name leads back to the track: on load
-the mod matches it against the `tracks` folder and gets the tape back. An older
-recorder tag in the first form (`jbx:` plus the 24 hex key) is still read, so a
-recorder from an earlier session keeps its tape. Two files with the same
-readable name would be ambiguous, and the file name is what the game shows.
+The tag holds the track, not a name lookup only: a readable name that fits the
+field is matched against the `tracks` folder, and the compact form is resolved
+by key prefix. An older recorder tag in the first form (`jbx:` plus the full 24
+hex key) is still read, so a recorder from an earlier session keeps its tape.
+The full key needs 28 characters, more than the field takes, which is why the
+stamp was lost when the game rebuilt a dropped and picked-up recorder: the tag
+was rejected on load. The compact form is 16 characters and always fits.
 
 The stamp is the only state that outlives the raid. Nothing points back at the
 player who loaded the tape, so the recorder behaves like gear: drop it, trade
@@ -135,11 +138,16 @@ another tape returns the previous one, and the stop signal (the same call with n
 tape, also sent when the panel closes) puts it back. Inventory changes are
 deferred to the next 0.25 s pass so the audio path never sees the item move
 underneath it. If the recorder leaves the inventory while it is playing the tape
-stays with it, which is what makes a dropped recorder carry its tape. Log lines:
-`raid play request`, `raid recorder ... holds`, `raid recorder ... released
-tape`, `recorder ... left the inventory`. What a raid cannot do yet is take the
-tape back out of a stamped recorder picked up from someone else: the stamp is
-kept, and the stash deck is where such a tape comes back out.
+stays with it, which is what makes a dropped recorder carry its tape. While the
+recorder is out of the inventory its hold is kept, and the live recorder is
+looked up by id on every pass: picking the recorder back up re-stamps it and
+re-seats its deck from that hold even if the item came back without its tag, and
+a tape held for an earlier play is returned before a newly requested one is
+detached. Log lines: `raid play request`, `raid recorder ... holds`, `raid
+recorder ... released tape`, `recorder ... left the inventory`, `stamp
+restored`. What a raid cannot do yet is take the tape back out of a stamped
+recorder picked up from someone else: the stamp is kept, and the stash deck is
+where such a tape comes back out.
 
 The vanilla stash panel starts a study operation when a tape plays and leaves it
 running for the tape's whole duration, even after the panel is closed. While the
@@ -290,20 +298,24 @@ When a tape goes into the recorder and comes back out:
 [Jukebox] raid recorder <id> holds <track> (tape left the inventory)
 [Jukebox] raid recorder <id> released tape <track>
 [Jukebox] recorder <id> left the inventory with tape <track>
+[Jukebox] recorder <id> stamp restored to <track>
+[Jukebox] recorder <id> stamp restored from the deck: <track>
 [Jukebox] cassette controller type=PlayerOwnerInventoryController
 [Jukebox] recorder <id> holds <track> (tape left the inventory)
 [Jukebox] recorder <id> holds <track> (returned <track>)
 [Jukebox] recorder <id> released tape <track>
 [Jukebox] recorder <id> seated stamped tape <track>
 [Jukebox] recorder <id> stamp <track> dropped: the tape is already in the inventory
-[Jukebox] recorder stamp '<track name>' length=<n> limit=<n> stored=full
+[Jukebox] recorder stamp '<stamp>' length=<n> limit=<n>
 ```
 
 `raid recorder ... holds` means the played tape was detached in a raid and the
 recorder was stamped; `raid recorder ... released` means it is back in the
 inventory (stop, or another tape was played); `recorder ... left the inventory`
-means the recorder was dropped or lost while playing, so the tape stays with it.
-The `cassette ...` lines are the stash deck: `holds ... (tape left the
+means the recorder was dropped or lost while playing, so the tape stays with it;
+`stamp restored` means the game gave the recorder back without its tag and the
+hold rewrote it (`... from the deck` when the recorder panel is what asked for
+it). The `cassette ...` lines are the stash deck: `holds ... (tape left the
 inventory)` means the cassette was detached and the recorder was stamped;
 `released` means it is back in the inventory; `seated` means a recorder that
 arrived with a tape inside (previous raid, or picked up from another player) had
