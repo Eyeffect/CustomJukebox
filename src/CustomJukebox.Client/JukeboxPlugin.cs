@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace CustomJukebox.Client;
 
-[BepInPlugin("com.eye.customjukebox", "Custom Jukebox", "1.2.4")]
+[BepInPlugin("com.eye.customjukebox", "Custom Jukebox", "1.2.5")]
 public class JukeboxPlugin : BasePlugin
 {
     internal static ConfigEntry<bool> PlayFallback;
@@ -56,6 +56,8 @@ public class JukeboxPlugin : BasePlugin
             typeof(InventoryScreenStampHook),
             typeof(RecorderHandlerCassetteHook),
             typeof(RaidPlayTapeHook),
+            typeof(PlayerSessionEndHook),
+            typeof(LocalPlayerSessionEndHook),
             typeof(PlayTapeDiagnostics),
             typeof(RecorderPanelPlayDiag),
             typeof(TapeLocalizedNameByIdPatch),

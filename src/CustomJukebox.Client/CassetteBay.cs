@@ -188,10 +188,28 @@ internal static class CassetteBay
                 }
 
                 var track = CassetteStamp.Read(recorder);
+                if (track == null)
+                {
+                    // The tag is client state and can be missing after the game
+                    // rebuilt the recorder; the raid deck still knows what the
+                    // recorder carries.
+                    if (RaidDeck.TryRestore(itemController, recorder, out var restored))
+                    {
+                        track = restored;
+                    }
+                }
+
                 if (track != null)
                 {
                     UpgradeStampName(recorder, track);
+                    continue;
                 }
+
+                // Tells a stamp that did not survive the trip out of the raid
+                // apart from a recorder that never held anything.
+                Diag.Once(
+                    $"[Jukebox] recorder {Short(recorder)} shows no stamp here " +
+                    $"(profile id {recorder.Id})");
             }
         }
         catch (Exception ex)

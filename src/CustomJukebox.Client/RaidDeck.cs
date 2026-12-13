@@ -45,6 +45,14 @@ internal static class RaidDeck
 
     private static float _nextCheck;
 
+    /// <summary>
+    /// Set when the game reports the end of a raid. The recorder is torn down by
+    /// that same teardown and reports a stop; a stop at that moment is not the
+    /// player ejecting the tape, so the tape stays inside and the stamp is kept
+    /// for the profile that is about to be written.
+    /// </summary>
+    private static bool _raidEnding;
+
     private sealed class Hold
     {
         public InventoryController Owner;
@@ -56,6 +64,12 @@ internal static class RaidDeck
 
         /// <summary>Track the recorder should carry; null means nothing is playing.</summary>
         public string Track;
+
+        /// <summary>
+        /// Track the recorder carried before the tape item was lost with the
+        /// previous raid. Kept so the next play can return (rebuild) that tape.
+        /// </summary>
+        public string PreviousTrack;
 
         /// <summary>The item taken out of the inventory, kept so a stop returns it.</summary>
         public Item Detached;
@@ -74,6 +88,35 @@ internal static class RaidDeck
     }
 
     /// <summary>
+    /// Called when the game starts ending the raid. Anything the recorders carry
+    /// stays with them: the profile written on the way out keeps the stamp, and
+    /// the detached tape item is rebuilt from it when it is next needed.
+    /// </summary>
+    internal static void NoteRaidEnding()
+    {
+        _raidEnding = true;
+
+        foreach (var hold in Holds)
+        {
+            // The tape item belongs to the world that is going away; keep only
+            // the track, which is what the recorder's stamp already says.
+            hold.Owner = null;
+            hold.Detached = null;
+            hold.Home = null;
+
+            if (!string.IsNullOrEmpty(hold.Track))
+            {
+                hold.PreviousTrack = hold.Track;
+            }
+        }
+
+        if (Holds.Count > 0)
+        {
+            Diag.Always("[Jukebox] raid ending: loaded tapes stay with their recorders");
+        }
+    }
+
+    /// <summary>
     /// Records what the game is playing. Called from the inventory controller, so
     /// both "play" and the stop signal (no tape) arrive here.
     /// </summary>
@@ -88,9 +131,18 @@ internal static class RaidDeck
 
             if (tape == null)
             {
+                if (_raidEnding)
+                {
+                    // The recorder is being torn down with the raid. This is not
+                    // an eject: keeping Track means the tape is not returned.
+                    return;
+                }
+
                 StopAll(owner);
                 return;
             }
+
+            _raidEnding = false;
 
             var track = CassetteBay.TrackKeyOf(ModTape.TapeId(tape));
             if (track == null || recorder == null)
@@ -102,12 +154,27 @@ internal static class RaidDeck
             var hold = Find(recorderId);
 
             // A new raid brings a new controller and new item objects, but the
-            // recorder keeps its id. A hold from the old raid must not be reused,
-            // or its tape from the dead raid would never go back.
+            // recorder keeps its id. The tape item from the old raid is gone, so
+            // the track is carried over instead: the next play must return
+            // (rebuild) that tape before it takes the new one.
             if (hold != null && !SameOwner(hold.Owner, owner))
             {
-                Holds.Remove(hold);
-                hold = null;
+                if (hold.Owner != null && !string.IsNullOrEmpty(hold.Track))
+                {
+                    // Mid-session transition: the previous track moves aside.
+                    hold.PreviousTrack = hold.Track;
+                }
+
+                hold.Owner = owner;
+                hold.Detached = null;
+                hold.Home = null;
+                hold.Started = UnityEngine.Time.time;
+                hold.Missing = false;
+                hold.LoggedPass = false;
+
+                Diag.Always(
+                    $"[Jukebox] recorder {CassetteBay.Short(recorderId)} carried " +
+                    $"{CassetteBay.Short(hold.PreviousTrack ?? hold.Track)} into the new raid");
             }
 
             if (hold == null)
@@ -132,9 +199,10 @@ internal static class RaidDeck
     }
 
     /// <summary>
-    /// Rewrites the stamp from a hold that still owns the tape, for the recorder
-    /// panel. The item tag can be lost when the game rebuilds the recorder on a
-    /// drop and pickup; the hold is what knows what is inside at that point.
+    /// Writes the stamp a hold still remembers, for the recorder panel. The item
+    /// tag can be lost when the game rebuilds the recorder on a drop and pickup
+    /// or at the end of a raid; the hold is what knows what is inside at that
+    /// point.
     /// </summary>
     internal static bool TryRestore(InventoryController owner, RecorderItem recorder, out string track)
     {
@@ -148,27 +216,51 @@ internal static class RaidDeck
             }
 
             var hold = Find(SafeId(recorder));
-            if (hold == null || !SameOwner(hold.Owner, owner))
+            if (hold == null)
             {
                 return false;
             }
 
-            if (string.IsNullOrEmpty(hold.Track) || hold.Detached == null)
+            if (hold.Owner == null)
+            {
+                // A hold retired at the end of the previous raid: adopt it for
+                // the recorder that came back with this controller.
+                hold.Owner = owner;
+                hold.Detached = null;
+                hold.Home = null;
+                hold.Started = UnityEngine.Time.time;
+                hold.Missing = false;
+                hold.LoggedPass = false;
+
+                if (string.IsNullOrEmpty(hold.PreviousTrack))
+                {
+                    hold.PreviousTrack = hold.Track;
+                }
+            }
+
+            if (!SameOwner(hold.Owner, owner))
             {
                 return false;
             }
 
-            if (!CassetteBay.Same(TrackOf(hold.Detached), hold.Track))
+            var carried = !string.IsNullOrEmpty(hold.Track) ? hold.Track : hold.PreviousTrack;
+            if (string.IsNullOrEmpty(carried))
             {
                 return false;
             }
 
-            if (!CassetteStamp.Write(recorder, hold.Track))
+            if (hold.Detached != null && !CassetteBay.Same(TrackOf(hold.Detached), carried))
             {
                 return false;
             }
 
-            track = hold.Track;
+            if (!CassetteStamp.Write(recorder, carried))
+            {
+                return false;
+            }
+
+            track = carried;
+            hold.PreviousTrack = null;
             Diag.Always(
                 $"[Jukebox] recorder {CassetteBay.Short(hold.RecorderId)} stamp restored from the deck: " +
                 $"{CassetteBay.Short(track)}");
@@ -221,8 +313,9 @@ internal static class RaidDeck
         var owner = hold.Owner;
         if (owner == null)
         {
-            Diag.Once("[Jukebox] raid hold dropped: the controller is gone");
-            return true;
+            // Retired at the end of a raid. Keep the carried track for the next
+            // raid, then let it expire like any other abandoned hold.
+            return UnityEngine.Time.time - hold.Started > AbandonAfter;
         }
 
         var now = UnityEngine.Time.time;
@@ -262,6 +355,21 @@ internal static class RaidDeck
         hold.Missing = false;
 
         var stamp = CassetteStamp.Read(recorder);
+
+        if (stamp == null && !string.IsNullOrEmpty(hold.PreviousTrack))
+        {
+            // A recorder carried out of the previous raid lost its tag with the
+            // item rebuild at the end of that raid; the hold still knows what it
+            // carries, so put the stamp back before the swap is evaluated.
+            if (CassetteStamp.Write(recorder, hold.PreviousTrack))
+            {
+                stamp = hold.PreviousTrack;
+                hold.PreviousTrack = null;
+                Diag.Always(
+                    $"[Jukebox] recorder {CassetteBay.Short(hold.RecorderId)} stamp restored to " +
+                    $"{CassetteBay.Short(stamp)} from the previous raid");
+            }
+        }
 
         Diag.Once(
             $"[Jukebox] raid pass recorder={CassetteBay.Short(hold.RecorderId)} " +

@@ -42,6 +42,27 @@ internal static class InventoryScreenStampHook
     }
 }
 
+/// <summary>
+/// The end of a raid tears the recorder down, and that teardown reports a stop
+/// through <c>PlayTape</c>. A stop at that moment is not the player ejecting the
+/// tape: without this the recorder was emptied on the way out and the tape left
+/// the profile, which is why neither the stamp reached the stash nor the tape
+/// came back in the next raid.
+/// </summary>
+[HarmonyPatch(typeof(EFT.Player), nameof(EFT.Player.OnGameSessionEnd))]
+internal static class PlayerSessionEndHook
+{
+    [HarmonyPrefix]
+    private static void Prefix() => RaidDeck.NoteRaidEnding();
+}
+
+[HarmonyPatch(typeof(EFT.LocalPlayer), nameof(EFT.LocalPlayer.OnGameSessionEnd))]
+internal static class LocalPlayerSessionEndHook
+{
+    [HarmonyPrefix]
+    private static void Prefix() => RaidDeck.NoteRaidEnding();
+}
+
 /// <summary>Captures the game's item factory, the only way to rebuild a tape.</summary>
 [HarmonyPatch(typeof(ItemFactory), MethodType.Constructor, new[] { typeof(JsonType.ItemTemplates) })]
 internal static class ItemFactoryCaptureHook

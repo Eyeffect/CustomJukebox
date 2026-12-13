@@ -143,7 +143,12 @@ play in a raid calls `InventoryController.PlayTape(tape, recorder)`, which
 streams the audio and leaves the tape in the inventory. `RaidDeck` hooks that
 call: play takes the tape out of the inventory and stamps the recorder, playing
 another tape returns the previous one, and the stop signal (the same call with no
-tape, also sent when the panel closes) puts it back. Inventory changes are
+tape, also sent when the panel closes) puts it back. The end of a raid is the one
+stop that is not an eject: the teardown calls `OnGameSessionEnd`, which the mod
+hooks, and the stop that the same teardown reports afterwards leaves the tape and
+the stamp alone, so the profile written on the way out keeps them. The hold is
+retired instead of dropped, and the next raid adopts it for the same recorder and
+writes the stamp back before the first swap is evaluated. Inventory changes are
 deferred to the next 0.25 s pass so the audio path never sees the item move
 underneath it. If the recorder leaves the inventory while it is playing the tape
 stays with it, which is what makes a dropped recorder carry its tape. While the
@@ -153,9 +158,10 @@ re-seats its deck from that hold even if the item came back without its tag, and
 a tape held for an earlier play is returned before a newly requested one is
 detached. Log lines: `raid play request`, `raid recorder ... holds`, `raid
 recorder ... released tape`, `recorder ... left the inventory`, `stamp
-restored`. What a raid cannot do yet is take the tape back out of a stamped
-recorder picked up from someone else: the stamp is kept, and the stash deck is
-where such a tape comes back out.
+restored`, `raid ending: loaded tapes stay with their recorders`, `carried ...
+into the new raid`. What a raid cannot do yet is take the tape back out of a
+stamped recorder picked up from someone else: the stamp is kept, and the stash
+deck is where such a tape comes back out.
 
 The vanilla stash panel starts a study operation when a tape plays and leaves it
 running for the tape's whole duration, even after the panel is closed. While the
@@ -308,6 +314,9 @@ When a tape goes into the recorder and comes back out:
 [Jukebox] recorder <id> left the inventory with tape <track>
 [Jukebox] recorder <id> stamp restored to <track>
 [Jukebox] recorder <id> stamp restored from the deck: <track>
+[Jukebox] raid ending: loaded tapes stay with their recorders
+[Jukebox] recorder <id> carried <track> into the new raid
+[Jukebox] recorder <id> shows no stamp here (profile id <id>)
 [Jukebox] cassette controller type=PlayerOwnerInventoryController
 [Jukebox] recorder <id> holds <track> (tape left the inventory)
 [Jukebox] recorder <id> holds <track> (returned <track>)
@@ -324,7 +333,11 @@ inventory (stop, or another tape was played); `recorder ... left the inventory`
 means the recorder was dropped or lost while playing, so the tape stays with it;
 `stamp restored` means the game gave the recorder back without its tag and the
 hold rewrote it (`... from the deck` when the recorder panel is what asked for
-it). The `cassette ...` lines are the stash deck: `holds ... (tape left the
+it); `raid ending ...` is the session end where the tape stays inside, and
+`carried ... into the new raid` is that hold being adopted by the next raid;
+`shows no stamp here` is a recorder the inventory screen saw without a stamp in
+this session, which is how a stamp that did not survive extraction shows up in
+the log. The `cassette ...` lines are the stash deck: `holds ... (tape left the
 inventory)` means the cassette was detached and the recorder was stamped;
 `released` means it is back in the inventory; `seated` means a recorder that
 arrived with a tape inside (previous raid, or picked up from another player) had
