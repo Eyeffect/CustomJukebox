@@ -109,6 +109,11 @@ public class JukeboxBehaviour : MonoBehaviour
         Diag.Stage = "raid";
         RaidDeck.Tick();
 
+        // Reports go out on their own thread; this keeps it alive and replays a
+        // journal the previous run could not send.
+        Diag.Stage = "tapes";
+        HeldTapeState.Tick();
+
         // Raid scenes can rebuild the tape collection, and a clip that is missing
         // from its list cannot be played even when GetAudioClip would answer.
         if (UnityEngine.Time.time >= _nextKeep)

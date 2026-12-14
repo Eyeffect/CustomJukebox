@@ -64,6 +64,17 @@ public class JukeboxLoader : IOnLoad
         // its own "move quest items to the quest stash" migration.
         ApplyPatches();
 
+        // The state file is read once, before any profile loads, so the first
+        // apply of the session already sees what the recorders carry.
+        try
+        {
+            HeldTapeState.Load();
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning($"[CustomJukebox] tape state file could not be read: {ex.Message}");
+        }
+
         try
         {
             Run();

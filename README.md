@@ -136,17 +136,23 @@ which never sees those changes: measured on a raid exit, the recorder in the
 save had **no** `upd` and the "held" tape was still sitting in the stash, so the
 next load put the tape back and emptied the recorder.
 
-The client therefore reports the state in a small text file next to the server
-mod, `<game>\SPT_Runtime\user\mods\CustomJukebox\held-tapes.txt`, one line per
-recorder:
+The client therefore reports the state to the server mod over the server's own
+HTTP listener, one record per recorder:
 
 ```
-<recorderId> hold|free <trackKey|-> <tapeItemId|-> <seq>
+GET /singleplayer/customjukebox/tape-state/<recorderId>/<hold|free>/<trackKey|->/<tapeItemId|->/<seq>
 ```
 
-The server reads it when it loads a profile and again in a prefix on
-`SaveServer.SaveProfileAsync`, so whatever a raid merge did to the items, the
-saved profile matches what the client last reported:
+It is a dynamic route, so the record rides the path and there is no request
+body: SPT de-shuffles the body of every POST outside a small set of paths, and a
+path with no body cannot be mangled that way. It also means a report can be sent
+by hand, from a browser or `curl -k`, while the game is closed. The reply comes
+back in SPT's shuffled form like every other route, so the client only checks
+the status code; what a report changed is in the server log.
+
+The server keeps the state in memory and applies it when it loads a profile and
+again in a prefix on `SaveServer.SaveProfileAsync`, so whatever a raid merge did
+to the items, the saved profile matches what the client last reported:
 
 - `hold` - write the track name into the recorder's `upd.Tag` and remove the
   tape item the client took out. Applied on every save: it is idempotent, and it
@@ -158,8 +164,22 @@ saved profile matches what the client last reported:
   handed back between two saves) is recorded as applied: it asks for state the
   profile already has.
 
+`<seq>` is `DateTime.UtcNow.Ticks` and the server keeps the newest record for a
+recorder, ignoring an older one. That is what makes the report safe to retry: a
+timeout whose answer was lost cannot mint a second tape. The client writes each
+record to a journal, `BepInEx/plugins/CustomJukebox/held-tapes-outbox.txt`,
+before sending it and clears the journal line once the server answers; a report
+the server never acknowledged (game closed, server down) is replayed on the next
+start.
+
+The server writes its own state to
+`<game>\SPT_Runtime\user\mods\CustomJukebox\held-tapes.txt` in the same five
+fields, once per recorder, so a server restart keeps the tape state. It is the
+only writer of that file; a mailbox an older build left there is read once at
+startup as the starting state.
+
 Swapping takes one more step. Loading B while A is inside reports only the new
-state, so the line for the recorder is `hold B` and nothing is left that names
+state, so the record for the recorder is `hold B` and nothing is left that names
 A. The server keeps the state it last wrote per recorder in
 `held-tapes-applied.txt` (`<recorderId> <seq> <hold|free> <trackKey> <tapeItemId>`)
 and puts that tape back in the stash before it seats the new one. Eject, swap and
@@ -168,10 +188,10 @@ always holds the tape the recorder does not.
 
 A processed line is logged as
 `tape state (load|save): N stamped, N cleared, N removed, N created`, where
-`created` counts tapes handed back to the stash. Deleting `held-tapes.txt` is
-safe (the mod treats the recorders as empty); deleting `held-tapes-applied.txt`
-makes the server re-issue every pending `free` once, and loses the record of a
-tape it has not handed back yet.
+`created` counts tapes handed back to the stash. Deleting `held-tapes.txt` while
+the server is stopped is safe (the mod treats the recorders as empty); deleting
+`held-tapes-applied.txt` makes the server re-issue every pending `free` once, and
+loses the record of a tape it has not handed back yet.
 
 The implementation is a reconciler (`CassetteBay`) over the public vanilla
 state, `PlayerRecorderController._insertedTapes`, not a Harmony patch on the
@@ -334,7 +354,7 @@ Client log (`BepInEx/LogOutput.log`):
 
 ```
 [Jukebox] loaded, tracks folder: ...
-[Jukebox] tape state file: D:\...\SPT_Runtime\user\mods\CustomJukebox\held-tapes.txt
+[Jukebox] tape state route: http://127.0.0.1:6969/singleplayer/customjukebox/tape-state
 [Jukebox] indexed 2 track(s), 1 named from tags, in ...
 [Jukebox] heartbeat: main thread in 'idle'
 [Jukebox] decoding kino-gruppa-krovi.mp3 -> jbx_<id> (playback)
@@ -343,16 +363,27 @@ Client log (`BepInEx/LogOutput.log`):
 
 `heartbeat` is written every 20 seconds from a thread of its own, and it names
 the per-frame step the main thread is in (`idle`, `poll`, `study`, `bay`,
-`raid`, `keep`). A frozen game stops every other log line in the file at once;
-the last heartbeat then says which step was running when it froze, which is what
-makes a freeze attributable instead of a guess.
+`raid`, `tapes`, `keep`). A frozen game stops every other log line in the file at
+once; the last heartbeat then says which step was running when it froze, which is
+what makes a freeze attributable instead of a guess.
 
-When a tape goes into a recorder, the client writes the state and the server
+When a tape goes into a recorder, the client reports the state and the server
 applies it on the next save:
 
 ```
-[Jukebox] held tape state written: 1 recorder(s) -> D:\...\held-tapes.txt
+[Jukebox] tape state queued: 6b0f9b hold bdc708 <tapeId> <seq>
+[Jukebox] tape state reported: 1 recorder(s)
+[CustomJukebox] tape state reported: recorder 6b0f9b... hold bdc708... 6b1c3a... (639328353842287398)
 [CustomJukebox] tape state (save): 1 stamped, 0 cleared, 1 removed, 0 created
+```
+
+A report that does not get through is logged at most twice a minute and stays in
+the client journal until it does:
+
+```
+[Jukebox] tape state post failed: HttpRequestException: ...
+[Jukebox] tape state not reported yet (1 waiting): http://127.0.0.1:6969/singleplayer/customjukebox/tape-state; kept in the journal and retried
+[Jukebox] tape state journal replayed: 1 recorder(s) waiting
 ```
 
 When you press play in a raid:

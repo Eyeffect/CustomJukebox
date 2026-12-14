@@ -70,8 +70,8 @@ internal static class JukeboxTrackNames
 /// <summary>
 /// The profile is written here, not on the client, so a tape the player loaded
 /// in a raid would be back in the stash and the recorder bare after every save.
-/// The client leaves a small text file next to this assembly; it is read on
-/// profile load and again before every save:
+/// The client reports what its recorders carry to <see cref="TapeStateRoute"/>,
+/// and that state is applied on profile load and again before every save:
 ///
 /// - <c>hold</c>: the recorder carries this track. Write the track name into
 ///   <c>upd.Tag</c> and remove the tape item the client took out of the
@@ -82,6 +82,12 @@ internal static class JukeboxTrackNames
 /// A hold is applied on every pass (it also repairs a stamp lost to an item
 /// rebuild); a free only once, tracked in <c>held-tapes-applied.txt</c>, so a
 /// tape the player later sells is not minted again.
+///
+/// The state lives in memory and this server is its only writer: it is carried
+/// across a server restart by <c>held-tapes.txt</c> next to this assembly, and
+/// the file an older build left there is read once as the starting state. A
+/// report that arrives with an older sequence number than the one held for a
+/// recorder is ignored, which is what makes a client retry harmless.
 /// </summary>
 internal static class HeldTapeState
 {
@@ -133,6 +139,131 @@ internal static class HeldTapeState
         }
     }
 
+    /// <summary>
+    /// What the client last reported for each recorder, newest line per recorder.
+    /// This is the whole mailbox on this side now: the client posts into it and
+    /// <see cref="Apply"/> reads it, so nothing is read from disk per save.
+    /// </summary>
+    private static readonly Dictionary<string, Entry> Reported = new(StringComparer.OrdinalIgnoreCase);
+
+    private static bool _loaded;
+
+    /// <summary>How many recorders the server knows about.</summary>
+    internal static int Count
+    {
+        get
+        {
+            lock (Gate)
+            {
+                LoadLocked();
+                return Reported.Count;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Reads the state file into memory. The file is written by this server and
+    /// by no one else, so it is the restart record; a mailbox left by an older
+    /// build has the same lines and is picked up here.
+    /// </summary>
+    internal static void Load()
+    {
+        lock (Gate)
+        {
+            LoadLocked();
+        }
+    }
+
+    /// <summary>
+    /// Takes the state lines the client reported. A line with a sequence number
+    /// the server already has, or an older one, changes nothing, so a client can
+    /// retry a report that timed out without a duplicate tape appearing.
+    /// Returns how many lines were newer than what was held.
+    /// </summary>
+    internal static int MergeLines(IReadOnlyList<string> lines)
+    {
+        if (lines == null || lines.Count == 0)
+        {
+            return 0;
+        }
+
+        lock (Gate)
+        {
+            LoadLocked();
+
+            var accepted = 0;
+
+            foreach (var line in lines)
+            {
+                if (!TryParseLine(line, out var entry))
+                {
+                    continue;
+                }
+
+                if (Reported.TryGetValue(entry.RecorderId, out var current) && current.Seq >= entry.Seq)
+                {
+                    continue;
+                }
+
+                Reported[entry.RecorderId] = entry;
+                accepted++;
+
+                JukeboxTapeIds.Log?.Info(
+                    $"[CustomJukebox] tape state reported: recorder {entry.RecorderId} " +
+                    $"{(entry.Held ? HeldState : FreeState)} " +
+                    $"{entry.TrackKey} {entry.TapeItemId} ({entry.Seq})");
+            }
+
+            if (accepted > 0)
+            {
+                var dir = ModDirectory;
+                if (dir != null)
+                {
+                    WriteStateFile(dir, Reported);
+                }
+            }
+
+            return accepted;
+        }
+    }
+
+    private static void LoadLocked()
+    {
+        if (_loaded)
+        {
+            return;
+        }
+
+        _loaded = true;
+
+        var dir = ModDirectory;
+        if (dir == null)
+        {
+            return;
+        }
+
+        var state = ReadStateFile(dir);
+        if (state == null)
+        {
+            return;
+        }
+
+        foreach (var pair in state)
+        {
+            Reported[pair.Key] = pair.Value;
+        }
+
+        JukeboxTapeIds.Log?.Info(
+            $"[CustomJukebox] tape state loaded from {MailboxFile}: {Reported.Count} recorder(s)");
+    }
+
+    /// <summary>The reported state, for the apply pass. Caller holds the gate.</summary>
+    private static List<Entry> SnapshotLocked()
+    {
+        LoadLocked();
+        return Reported.Values.ToList();
+    }
+
     /// <summary>Brings the profile in line with the state the client reported.</summary>
     internal static void Apply(SptProfile profile, string where)
     {
@@ -164,8 +295,8 @@ internal static class HeldTapeState
             return;
         }
 
-        var mailbox = ReadMailbox(dir);
-        if (mailbox == null || mailbox.Count == 0)
+        var mailbox = SnapshotLocked();
+        if (mailbox.Count == 0)
         {
             return;
         }
@@ -420,7 +551,12 @@ internal static class HeldTapeState
         };
     }
 
-    private static List<Entry> ReadMailbox(string dir)
+    /// <summary>
+    /// The state file, newest line per recorder. A hand-edited file can hold
+    /// two lines for one recorder; the newest sequence wins, the same rule the
+    /// report path uses.
+    /// </summary>
+    private static Dictionary<string, Entry> ReadStateFile(string dir)
     {
         var path = IOPath.Combine(dir, MailboxFile);
         if (!File.Exists(path))
@@ -432,55 +568,120 @@ internal static class HeldTapeState
 
         foreach (var line in File.ReadAllLines(path))
         {
-            if (string.IsNullOrWhiteSpace(line) || line[0] == '#')
+            if (!TryParseLine(line, out var entry))
             {
                 continue;
             }
 
-            var parts = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length < 5 || parts[0].Length != 24)
+            if (entries.TryGetValue(entry.RecorderId, out var seen) && seen.Seq >= entry.Seq)
             {
                 continue;
             }
 
-            bool held;
-            if (string.Equals(parts[1], HeldState, StringComparison.OrdinalIgnoreCase))
-            {
-                held = true;
-            }
-            else if (string.Equals(parts[1], FreeState, StringComparison.OrdinalIgnoreCase))
-            {
-                held = false;
-            }
-            else
-            {
-                continue;
-            }
-
-            if (!long.TryParse(parts[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out var seq))
-            {
-                continue;
-            }
-
-            // A hand-edited file can hold two lines for the same recorder. The
-            // newest sequence wins, the same way the client's own writer would
-            // have left it.
-            if (entries.TryGetValue(parts[0], out var seen) && seen.Seq >= seq)
-            {
-                continue;
-            }
-
-            entries[parts[0]] = new Entry
-            {
-                RecorderId = parts[0],
-                Held = held,
-                TrackKey = parts[2],
-                TapeItemId = parts[3],
-                Seq = seq
-            };
+            entries[entry.RecorderId] = entry;
         }
 
-        return entries.Values.ToList();
+        return entries;
+    }
+
+    /// <summary>
+    /// One record: <c>&lt;recorderId&gt; &lt;hold|free&gt; &lt;trackKey&gt; &lt;tapeItemId&gt; &lt;seq&gt;</c>.
+    /// This is the format the client used to write into a file and the same one
+    /// older files hold, so nothing had to be migrated.
+    /// </summary>
+    private static bool TryParseLine(string line, out Entry entry)
+    {
+        entry = null;
+
+        if (string.IsNullOrWhiteSpace(line) || line[0] == '#')
+        {
+            return false;
+        }
+
+        var parts = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 5 || parts[0].Length != 24)
+        {
+            return false;
+        }
+
+        bool held;
+        if (string.Equals(parts[1], HeldState, StringComparison.OrdinalIgnoreCase))
+        {
+            held = true;
+        }
+        else if (string.Equals(parts[1], FreeState, StringComparison.OrdinalIgnoreCase))
+        {
+            held = false;
+        }
+        else
+        {
+            return false;
+        }
+
+        if (!long.TryParse(parts[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out var seq))
+        {
+            return false;
+        }
+
+        entry = new Entry
+        {
+            RecorderId = parts[0],
+            Held = held,
+            TrackKey = parts[2],
+            TapeItemId = parts[3],
+            Seq = seq
+        };
+
+        return true;
+    }
+
+    /// <summary>
+    /// Keeps the state across a server restart. This process is the only writer,
+    /// so the replace runs into a reader only if something else opens the file
+    /// by hand; retry briefly and let the next report try again otherwise.
+    /// </summary>
+    private static void WriteStateFile(string dir, Dictionary<string, Entry> state)
+    {
+        var text = new System.Text.StringBuilder();
+        text.Append("# custom jukebox: <recorderId> <hold|free> <trackKey|-> <tapeItemId|-> <seq>\n");
+
+        foreach (var pair in state.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            var entry = pair.Value;
+            text.Append(pair.Key).Append(' ')
+                .Append(entry.Held ? HeldState : FreeState).Append(' ')
+                .Append(entry.TrackKey).Append(' ')
+                .Append(entry.TapeItemId).Append(' ')
+                .Append(entry.Seq.ToString(CultureInfo.InvariantCulture)).Append('\n');
+        }
+
+        var path = IOPath.Combine(dir, MailboxFile);
+        var temp = path + ".tmp";
+
+        try
+        {
+            File.WriteAllText(temp, text.ToString(), new System.Text.UTF8Encoding(false));
+
+            for (var attempt = 0; attempt < 5; attempt++)
+            {
+                try
+                {
+                    File.Move(temp, path, true);
+                    return;
+                }
+                catch (IOException)
+                {
+                    System.Threading.Thread.Sleep(10);
+                }
+            }
+
+            JukeboxTapeIds.Log?.Warning(
+                $"[CustomJukebox] tape state file is locked; {MailboxFile} keeps the previous state");
+        }
+        catch (Exception ex)
+        {
+            JukeboxTapeIds.Log?.Warning($"[CustomJukebox] tape state file write failed: {ex.Message}");
+        }
     }
 
     private static Dictionary<string, Applied> ReadLedger(string dir)
