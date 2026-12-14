@@ -133,6 +133,16 @@ internal static class RecorderStudyGuard
         }
     }
 
+    /// <summary>
+    /// Drops the panel from the raid that just ended. Its operation belongs to
+    /// the scene that is going away, and the next panel is a new object.
+    /// </summary>
+    internal static void Forget()
+    {
+        _panel = null;
+        _inactiveSince = -1f;
+    }
+
     private static void Stop(StudyItemBaseOperation operation, string reason)
     {
         try

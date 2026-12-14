@@ -254,7 +254,32 @@ internal static class HeldTapeState
 
         var temp = path + ".tmp";
         File.WriteAllText(temp, text.ToString(), new UTF8Encoding(false));
-        File.Move(temp, path, true);
+
+        // The server reads this file while the game is running. On Windows a
+        // reader without delete sharing makes the replace fail, and a lost write
+        // means a tape the profile never hears about, so retry briefly and fall
+        // back to a direct write instead of dropping the state.
+        var replaced = false;
+        for (var attempt = 0; attempt < 10 && !replaced; attempt++)
+        {
+            try
+            {
+                File.Move(temp, path, true);
+                replaced = true;
+            }
+            catch (IOException)
+            {
+                System.Threading.Thread.Sleep(10);
+            }
+        }
+
+        if (!replaced)
+        {
+            Diag.Warn(
+                "[Jukebox] held tape state could not be replaced in place (server reading it?), " +
+                "writing it directly");
+            File.WriteAllText(path, text.ToString(), new UTF8Encoding(false));
+        }
 
         Diag.Always($"[Jukebox] held tape state written: {Entries.Count} recorder(s) -> {path}");
     }

@@ -89,13 +89,24 @@ public class JukeboxBehaviour : MonoBehaviour
     {
     }
 
-    private void Start() => TrackCache.Scan();
+    private void Start()
+    {
+        Watchdog.Start();
+        TrackCache.Scan();
+    }
 
     private void Update()
     {
+        Diag.Stage = "poll";
         TrackCache.Poll();
+
+        Diag.Stage = "study";
         RecorderStudyGuard.Tick();
+
+        Diag.Stage = "bay";
         CassetteBay.Tick();
+
+        Diag.Stage = "raid";
         RaidDeck.Tick();
 
         // Raid scenes can rebuild the tape collection, and a clip that is missing
@@ -103,7 +114,10 @@ public class JukeboxBehaviour : MonoBehaviour
         if (UnityEngine.Time.time >= _nextKeep)
         {
             _nextKeep = UnityEngine.Time.time + 2f;
+            Diag.Stage = "keep";
             TrackCache.KeepRegistered();
         }
+
+        Diag.Stage = "idle";
     }
 }

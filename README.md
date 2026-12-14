@@ -325,9 +325,16 @@ Client log (`BepInEx/LogOutput.log`):
 [Jukebox] loaded, tracks folder: ...
 [Jukebox] tape state file: D:\...\SPT_Runtime\user\mods\CustomJukebox\held-tapes.txt
 [Jukebox] indexed 2 track(s), 1 named from tags, in ...
+[Jukebox] heartbeat: main thread in 'idle'
 [Jukebox] decoding kino-gruppa-krovi.mp3 -> jbx_<id> (playback)
 [Jukebox] ready: kino-gruppa-krovi.mp3 -> jbx_<id> (286.7s, 44100 Hz, 2 ch)
 ```
+
+`heartbeat` is written every 20 seconds from a thread of its own, and it names
+the per-frame step the main thread is in (`idle`, `poll`, `study`, `bay`,
+`raid`, `keep`). A frozen game stops every other log line in the file at once;
+the last heartbeat then says which step was running when it froze, which is what
+makes a freeze attributable instead of a guess.
 
 When a tape goes into a recorder, the client writes the state and the server
 applies it on the next save:

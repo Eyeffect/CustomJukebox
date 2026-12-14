@@ -14,6 +14,19 @@ internal static class Diag
 {
     private static readonly HashSet<string> Seen = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// What the main thread is doing right now. Written before each per-frame
+    /// step and read by <see cref="Watchdog"/>, which runs on its own thread:
+    /// if the game stops answering, the last value names the step it stopped in.
+    /// </summary>
+    private static volatile string _stage = "idle";
+
+    internal static string Stage
+    {
+        get => _stage;
+        set => _stage = value;
+    }
+
     internal static void Once(string message)
     {
         if (Seen.Add(message))
@@ -25,6 +38,59 @@ internal static class Diag
     internal static void Always(string message) => TrackCache.Log?.LogInfo(message);
 
     internal static void Warn(string message) => TrackCache.Log?.LogWarning(message);
+}
+
+/// <summary>
+/// A background tick that keeps writing while the game's main thread is stuck.
+/// A frozen game produces no log output, which makes the freeze impossible to
+/// attribute afterwards; this thread does not need the main thread to run.
+/// </summary>
+internal static class Watchdog
+{
+    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(20);
+
+    private static bool _started;
+
+    internal static void Start()
+    {
+        if (_started)
+        {
+            return;
+        }
+
+        _started = true;
+
+        try
+        {
+            var thread = new System.Threading.Thread(Loop)
+            {
+                IsBackground = true,
+                Name = "CustomJukebox watchdog"
+            };
+
+            thread.Start();
+        }
+        catch (Exception ex)
+        {
+            Diag.Warn($"[Jukebox] watchdog not started: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    private static void Loop()
+    {
+        while (true)
+        {
+            try
+            {
+                System.Threading.Thread.Sleep(Interval);
+                Diag.Always($"[Jukebox] heartbeat: main thread in '{Diag.Stage}'");
+            }
+            catch
+            {
+                // A logging failure must not end the watch.
+            }
+        }
+    }
 }
 
 /// <summary>

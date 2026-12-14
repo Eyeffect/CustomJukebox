@@ -53,14 +53,29 @@ internal static class InventoryScreenStampHook
 internal static class PlayerSessionEndHook
 {
     [HarmonyPrefix]
-    private static void Prefix() => RaidDeck.NoteRaidEnding();
+    private static void Prefix() => ForgetScene();
+
+    /// <summary>
+    /// Everything the mod holds is scoped to the raid that is ending: the
+    /// recorder controllers, the recorder panel and the tape collection. The
+    /// collection is a destroyed ScriptableObject once the scene is gone, and
+    /// reading its clip list then reads freed memory, which is how a scene
+    /// transition turns into a freeze. Nothing here is needed after the raid.
+    /// </summary>
+    internal static void ForgetScene()
+    {
+        RaidDeck.NoteRaidEnding();
+        CassetteBay.ForgetSessions();
+        RecorderStudyGuard.Forget();
+        TrackCache.ForgetScene();
+    }
 }
 
 [HarmonyPatch(typeof(EFT.LocalPlayer), nameof(EFT.LocalPlayer.OnGameSessionEnd))]
 internal static class LocalPlayerSessionEndHook
 {
     [HarmonyPrefix]
-    private static void Prefix() => RaidDeck.NoteRaidEnding();
+    private static void Prefix() => PlayerSessionEndHook.ForgetScene();
 }
 
 /// <summary>Captures the game's item factory, the only way to rebuild a tape.</summary>

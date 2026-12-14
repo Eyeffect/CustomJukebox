@@ -237,6 +237,26 @@ internal static class CassetteBay
         }
     }
 
+    /// <summary>
+    /// Drops every recorded controller. Called when a raid ends: those
+    /// controllers belong to the scene that is going away, and a pass over them
+    /// after the transition only touches dead state. The stash deck registers
+    /// its own controller again the next time it is opened.
+    /// </summary>
+    internal static void ForgetSessions()
+    {
+        if (Sessions.Count == 0)
+        {
+            return;
+        }
+
+        var dropped = Sessions.Count;
+        Sessions.Clear();
+        _nextCheck = 0f;
+
+        Diag.Always($"[Jukebox] released {dropped} recorder session(s) at the end of the raid");
+    }
+
     /// <summary>Per-frame pass, throttled.</summary>
     internal static void Tick()
     {

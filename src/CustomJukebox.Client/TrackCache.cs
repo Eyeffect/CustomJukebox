@@ -710,17 +710,31 @@ internal static class TrackCache
         }
     }
 
+    /// <summary>
+    /// Forgets a collection that belonged to a scene that is gone. A destroyed
+    /// ScriptableObject still has a managed wrapper, so holding one across a raid
+    /// means reading <c>_clips</c> from freed native memory.
+    /// </summary>
+    internal static void ForgetScene()
+    {
+        _collection = null;
+        _playingTapeId = null;
+    }
+
     private static List<AudioTapesCollection> Targets()
     {
         var targets = new List<AudioTapesCollection>(2);
 
-        if ((object)_collection != null)
+        // Unity's own null check: a destroyed ScriptableObject compares equal to
+        // null, while a plain reference check would let it through and the field
+        // read below would then use freed memory.
+        if (_collection != null)
         {
             targets.Add(_collection);
         }
 
         var singleton = AudioTapesCollection._instance;
-        if ((object)singleton != null && !targets.Contains(singleton))
+        if (singleton != null && !targets.Contains(singleton))
         {
             targets.Add(singleton);
         }
