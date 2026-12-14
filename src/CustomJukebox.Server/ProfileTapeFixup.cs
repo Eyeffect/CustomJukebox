@@ -37,11 +37,27 @@ internal static class ProfileTapeFixup
     {
         try
         {
+            // A recorder's stamp and the tape it carries come from the client's
+            // state file, not from the save the client is about to read.
+            HeldTapeState.Apply(__result, "load");
             Relocate(__result);
         }
         catch (Exception ex)
         {
             JukeboxTapeIds.Log?.Warning($"[CustomJukebox] tape profile fixup failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>Re-runs the placement pass, used after a tape is added before a save.</summary>
+    internal static void Repair(SptProfile profile)
+    {
+        try
+        {
+            Relocate(profile);
+        }
+        catch (Exception ex)
+        {
+            JukeboxTapeIds.Log?.Warning($"[CustomJukebox] tape placement failed: {ex.Message}");
         }
     }
 

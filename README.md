@@ -102,10 +102,9 @@ inventory** and the recorder carries its identity:
 - a recorder that arrives already stamped re-seats its tape on the deck, so a
   recorder dropped mid-raid and picked up by another player still has a usable
   tape that can be played and ejected;
-- when a stamped recorder and a tape of the same track are both in the
-  inventory (a profile saved with both, or a second copy of that track), the
-  inventory tape wins and the stamp is dropped, so an eject can never mint a
-  duplicate.
+- a stamped recorder and a tape of the same track in the inventory are **two
+  different tapes**: the stamp is the only record of what is inside, and it is
+  never dropped just because a copy of that track is around.
 
 The tag holds the track name, and that name leads back to the track: on load
 the mod matches it against the `tracks` folder and gets the tape back. Both the
@@ -124,10 +123,52 @@ the deck back when the recorder returns. Opening the recorder panel does the
 same from the hold. A recorder that leaves the raid in a profile still carries
 its tag for the next session, which is what the stash deck reads.
 
-The stamp is the only state that outlives the raid. Nothing points back at the
+The stamp is the state that outlives the raid. Nothing points back at the
 player who loaded the tape, so the recorder behaves like gear: drop it, trade
 it, insure it, and the tape goes with it. If the recorder is lost, the tape is
 lost with it.
+
+### The profile is written by the server, so the mod tells it
+
+The client moves items in its own copy of the inventory and the tag it writes on
+the recorder is client-side too. SPT writes the profile from its own item list,
+which never sees those changes: measured on a raid exit, the recorder in the
+save had **no** `upd` and the "held" tape was still sitting in the stash, so the
+next load put the tape back and emptied the recorder.
+
+The client therefore reports the state in a small text file next to the server
+mod, `<game>\SPT_Runtime\user\mods\CustomJukebox\held-tapes.txt`, one line per
+recorder:
+
+```
+<recorderId> hold|free <trackKey|-> <tapeItemId|-> <seq>
+```
+
+The server reads it when it loads a profile and again in a prefix on
+`SaveServer.SaveProfileAsync`, so whatever a raid merge did to the items, the
+saved profile matches what the client last reported:
+
+- `hold` - write the track name into the recorder's `upd.Tag` and remove the
+  tape item the client took out. Applied on every save: it is idempotent, and it
+  repairs a stamp that an item rebuild dropped.
+- `free` - clear the stamp and put the tape item back with the id the client
+  used, in a free stash cell. Applied once and recorded in
+  `held-tapes-applied.txt`, so a tape sold afterwards is not minted again.
+
+Swapping takes one more step. Loading B while A is inside reports only the new
+state, so the line for the recorder is `hold B` and nothing is left that names
+A. The server keeps the state it last wrote per recorder in
+`held-tapes-applied.txt` (`<recorderId> <seq> <hold|free> <trackKey> <tapeItemId>`)
+and puts that tape back in the stash before it seats the new one. Eject, swap and
+raid end all go through the same two states, so there is one rule: the profile
+always holds the tape the recorder does not.
+
+A processed line is logged as
+`tape state (load|save): N stamped, N cleared, N removed, N created`, where
+`created` counts tapes handed back to the stash. Deleting `held-tapes.txt` is
+safe (the mod treats the recorders as empty); deleting `held-tapes-applied.txt`
+makes the server re-issue every pending `free` once, and loses the record of a
+tape it has not handed back yet.
 
 The implementation is a reconciler (`CassetteBay`) over the public vanilla
 state, `PlayerRecorderController._insertedTapes`, not a Harmony patch on the
@@ -267,7 +308,7 @@ use the two `.csproj` files normally.
 Server log (first start):
 
 ```
-[CustomJukebox] patches applied: routing, placement, fixup, locale
+[CustomJukebox] patches applied: routing, placement, fixup, locale, tape state
 Mod: com.eye.customjukebox added item: <id> to database
 [CustomJukebox] tape ready: Кинo - Группа крови (jbx_<id>) artist=Кинo album=-
 [CustomJukebox] type <id>: Item -> Item questItem=False parent=54009119af1c881c07000029
@@ -282,9 +323,18 @@ Client log (`BepInEx/LogOutput.log`):
 
 ```
 [Jukebox] loaded, tracks folder: ...
+[Jukebox] tape state file: D:\...\SPT_Runtime\user\mods\CustomJukebox\held-tapes.txt
 [Jukebox] indexed 2 track(s), 1 named from tags, in ...
 [Jukebox] decoding kino-gruppa-krovi.mp3 -> jbx_<id> (playback)
 [Jukebox] ready: kino-gruppa-krovi.mp3 -> jbx_<id> (286.7s, 44100 Hz, 2 ch)
+```
+
+When a tape goes into a recorder, the client writes the state and the server
+applies it on the next save:
+
+```
+[Jukebox] held tape state written: 1 recorder(s) -> D:\...\held-tapes.txt
+[CustomJukebox] tape state (save): 1 stamped, 0 cleared, 1 removed, 0 created
 ```
 
 When you press play in a raid:
@@ -322,7 +372,6 @@ When a tape goes into the recorder and comes back out:
 [Jukebox] recorder <id> holds <track> (returned <track>)
 [Jukebox] recorder <id> released tape <track>
 [Jukebox] recorder <id> seated stamped tape <track>
-[Jukebox] recorder <id> stamp <track> dropped: the tape is already in the inventory
 [Jukebox] recorder <id> stamp rewritten as '<track name>'
 [Jukebox] recorder stamp '<track name>'
 ```
@@ -341,10 +390,8 @@ the log. The `cassette ...` lines are the stash deck: `holds ... (tape left the
 inventory)` means the cassette was detached and the recorder was stamped;
 `released` means it is back in the inventory; `seated` means a recorder that
 arrived with a tape inside (previous raid, or picked up from another player) had
-its deck populated again; `stamp ... dropped` means the same track was already an
-inventory item, so the recorder was emptied instead of minting a second tape;
-`stamp rewritten as` means an older key stamp on the recorder was replaced with
-the readable track name.
+its deck populated again; `stamp rewritten as` means an older key stamp on the
+recorder was replaced with the readable track name.
 
 The mod remembers the container a tape came from and puts it back there. The
 game's own search for a free slot does not look at the pocket special slot or the
@@ -440,6 +487,10 @@ loaded (log line: `moved N tape(s) back to the stash`).
   list, the stash panel and playback. Anything that asks the game to store that
   tape object itself (for example an item move aimed at the stand-in) cannot
   succeed, because it does not live in any inventory.
+- A tape handed back in the hideout exists immediately on the client and in the
+  profile at the next save (same item id, a stash cell the server picks). Until
+  that save the item is still unknown to the server, so dragging it in that
+  window can be refused; the tape itself is not lost.
 - The tape list scans your equipment flat and the stash as a tree. A tape inside
   an item case or a backpack in the stash is listed; a tape inside the recorder
   is not, because it is the tape that is already loaded.

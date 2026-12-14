@@ -254,7 +254,7 @@ internal static class RaidDeck
                 return false;
             }
 
-            if (!CassetteStamp.Write(recorder, carried))
+            if (!CassetteStamp.Write(recorder, carried, SafeId(hold.Detached)))
             {
                 return false;
             }
@@ -380,20 +380,15 @@ internal static class RaidDeck
         {
             TrackCache.NoteStopped();
 
-            if (stamp != null && CassetteBay.FindTapeByTrack(items, stamp) != null)
-            {
-                // The tape came back some other way; do not mint a second copy.
-                CassetteStamp.Clear(recorder);
-                Unseat(owner, recorder);
-                return true;
-            }
-
             if (stamp == null && hold.Detached == null)
             {
                 Unseat(owner, recorder);
                 return true;
             }
 
+            // The player stopped the tape, or the recorder was unloaded: the
+            // tape goes back into the inventory whether or not a copy of the
+            // same track is already there. Those are two different tapes.
             return Release(hold, recorder, stamp ?? TrackOf(hold.Detached));
         }
 
@@ -416,7 +411,7 @@ internal static class RaidDeck
         // instead of treating the recorder as empty.
         if (stamp == null && hold.Detached != null && Matches(hold.Detached, desired))
         {
-            if (CassetteStamp.Write(recorder, desired))
+            if (CassetteStamp.Write(recorder, desired, SafeId(hold.Detached)))
             {
                 stamp = desired;
                 Diag.Always(
@@ -427,16 +422,9 @@ internal static class RaidDeck
 
         if (hold.Detached == null && stamp != null && !CassetteBay.Same(stamp, desired))
         {
-            if (CassetteBay.FindTapeByTrack(items, stamp) != null)
-            {
-                // The old tape is already back in the inventory; clearing the
-                // stamp is enough, no second copy is minted.
-                CassetteStamp.Clear(recorder);
-                Diag.Always(
-                    $"[Jukebox] recorder {CassetteBay.Short(hold.RecorderId)} stamp " +
-                    $"{CassetteBay.Short(stamp)} dropped: the tape is already in the inventory");
-            }
-            else if (!Release(hold, recorder, stamp))
+            // The recorder carries another track (that is how it came out of the
+            // previous raid). That tape goes back before this one goes in.
+            if (!Release(hold, recorder, stamp))
             {
                 // Keep the old stamp so the swap is retried instead of
                 // swallowing one of the two tapes.
@@ -449,7 +437,8 @@ internal static class RaidDeck
         if (hold.Detached != null)
         {
             // It matches the requested track (a mismatched one left above).
-            if (!CassetteBay.Same(stamp, desired) && !CassetteStamp.Write(recorder, desired))
+            if (!CassetteBay.Same(stamp, desired)
+                && !CassetteStamp.Write(recorder, desired, SafeId(hold.Detached)))
             {
                 return false;
             }
@@ -460,22 +449,12 @@ internal static class RaidDeck
 
         if (CassetteBay.Same(stamp, desired))
         {
-            var copy = CassetteBay.FindTapeByTrack(items, desired);
-            if (copy == null)
-            {
-                // The stamp already names this track and the tape is not in the
-                // inventory: it came from an earlier session and is inside.
-                Seat(owner, recorder, desired);
-                return false;
-            }
-
-            // A stamp and an inventory copy of the same tape cannot both be
-            // right; the copy wins so the stamp never mints a second tape.
-            CassetteStamp.Clear(recorder);
-            Diag.Always(
-                $"[Jukebox] recorder {CassetteBay.Short(hold.RecorderId)} stamp " +
-                $"{CassetteBay.Short(desired)} dropped: the tape is already in the inventory");
-            stamp = null;
+            // The recorder already carries this track (it came from the profile
+            // or from the previous raid): nothing to move, only show it on the
+            // deck. A copy of the same track in the inventory is a second tape,
+            // not this one coming back.
+            Seat(owner, recorder, desired);
+            return false;
         }
 
         var item = FindRequested(items, hold.TapeId, desired);
@@ -494,7 +473,7 @@ internal static class RaidDeck
 
         hold.Home = home;
 
-        if (!CassetteStamp.Write(recorder, desired))
+        if (!CassetteStamp.Write(recorder, desired, SafeId(item)))
         {
             // Without the stamp the tape would vanish, so put it back.
             InventoryOps.TryAttach(owner, item, hold.Home);
@@ -525,7 +504,7 @@ internal static class RaidDeck
 
         if (item == null)
         {
-            CassetteStamp.Clear(recorder);
+            CassetteStamp.Clear(recorder, trackKey, null);
             Unseat(owner, recorder);
             return true;
         }
@@ -539,7 +518,7 @@ internal static class RaidDeck
             return false;
         }
 
-        CassetteStamp.Clear(recorder);
+        CassetteStamp.Clear(recorder, trackKey ?? TrackOf(item), SafeId(item));
         Unseat(owner, recorder);
         Diag.Always(
             $"[Jukebox] raid recorder {CassetteBay.Short(hold.RecorderId)} released tape " +

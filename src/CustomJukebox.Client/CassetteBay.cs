@@ -122,17 +122,6 @@ internal static class CassetteBay
 
             UpgradeStampName(recorder, stamp);
 
-            if (FindTapeByTrack(Collect(controller._controller), stamp) != null)
-            {
-                // The stamp and an inventory copy of the same tape cannot both
-                // be right; the copy wins so the deck never mints a duplicate.
-                CassetteStamp.Clear(recorder);
-                Diag.Always(
-                    $"[Jukebox] recorder {Short(recorder)} stamp {Short(stamp)} dropped: " +
-                    "the tape is already in the inventory");
-                return;
-            }
-
             var shadow = TapeFactory.CreateShadow(stamp);
             if (shadow == null)
             {
@@ -418,7 +407,7 @@ internal static class CassetteBay
                 track.Home = home;
             }
 
-            if (!CassetteStamp.Write(recorder, live))
+            if (!CassetteStamp.Write(recorder, live, SafeId(track.Held)))
             {
                 // Keep the item out of a recorder that cannot carry the stamp;
                 // without the stamp the tape would vanish on the next load.
@@ -448,20 +437,10 @@ internal static class CassetteBay
 
         if (!track.SeenLoaded)
         {
-            if (FindTapeByTrack(inventoryItems, stamp) != null)
-            {
-                // Same rule as the deck hook: a copy in the inventory beats a
-                // stale stamp, so an eject can never mint a second tape.
-                CassetteStamp.Clear(recorder);
-                track.SeenLoaded = false;
-                Diag.Once(
-                    $"[Jukebox] recorder {Short(recorder)} stamp {Short(stamp)} dropped: " +
-                    "the tape is already in the inventory");
-                return;
-            }
-
             // A recorder from a previous raid, from a drop, or from another
-            // player. Seat its tape so the deck is usable again.
+            // player. Seat its tape so the deck is usable again. A copy of the
+            // same track in the inventory is a second tape, not proof that this
+            // one came back: the stamp is the only record of what is inside.
             var shadow = TapeFactory.CreateShadow(stamp);
             if (shadow == null)
             {
@@ -514,7 +493,7 @@ internal static class CassetteBay
             return false;
         }
 
-        CassetteStamp.Clear(recorder);
+        CassetteStamp.Clear(recorder, trackKey, SafeId(item));
         track.SeenLoaded = false;
         Diag.Always($"[Jukebox] recorder {Short(recorder)} released tape {Short(trackKey)}");
         return true;
@@ -764,6 +743,19 @@ internal static class CassetteBay
 
     internal static string Short(string key) =>
         string.IsNullOrEmpty(key) || key.Length <= 6 ? key : key.Substring(0, 6);
+
+    /// <summary>The item id as text, or null for a released wrapper.</summary>
+    internal static string SafeId(Item item)
+    {
+        try
+        {
+            return item?.Id.ToString();
+        }
+        catch
+        {
+            return null;
+        }
+    }
 
     private static string Short(RecorderItem recorder)
     {

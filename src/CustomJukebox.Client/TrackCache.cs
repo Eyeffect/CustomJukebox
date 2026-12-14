@@ -58,31 +58,10 @@ internal static class TrackCache
 
     /// <summary>
     /// Name built from the file name. Used when the file has no tags, and to keep
-    /// stamps written before tag naming resolvable.
+    /// stamps written before tag naming resolvable. The same function builds the
+    /// server's name, so a stamp written by either side resolves on both.
     /// </summary>
-    private static string FileNameDisplay(string path)
-    {
-        var name = Path.GetFileNameWithoutExtension(path);
-        if (string.IsNullOrEmpty(name))
-        {
-            return null;
-        }
-
-        var words = name.Replace('_', ' ').Replace('-', ' ')
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length == 0)
-        {
-            return null;
-        }
-
-        for (var i = 0; i < words.Length; i++)
-        {
-            var word = words[i];
-            words[i] = char.ToUpperInvariant(word[0]) + word.Substring(1);
-        }
-
-        return string.Join(' ', words);
-    }
+    private static string FileNameDisplay(string path) => TapeNaming.FileNameDisplay(path);
 
     /// <summary>
     /// Track id for a readable name. The recorder stores the name of the tape it

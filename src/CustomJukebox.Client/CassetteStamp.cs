@@ -85,8 +85,12 @@ internal static class CassetteStamp
         }
     }
 
-    /// <summary>Stamps the item with a track key, adding a tag component when needed.</summary>
-    internal static bool Write(Item item, string trackKey)
+    /// <summary>
+    /// Stamps the item with a track key, adding a tag component when needed.
+    /// <paramref name="tapeItemId"/> is the inventory item that went inside, when
+    /// the caller knows it: the server removes exactly that item from the profile.
+    /// </summary>
+    internal static bool Write(Item item, string trackKey, string tapeItemId = null)
     {
         try
         {
@@ -127,7 +131,15 @@ internal static class CassetteStamp
                 return false;
             }
 
-            return CassetteBay.Same(Read(item), trackKey);
+            var written = CassetteBay.Same(Read(item), trackKey);
+            if (written)
+            {
+                // The profile is written by the server; this is what makes the
+                // stamp and the tape follow the recorder across a load.
+                HeldTapeState.Hold(item, trackKey, tapeItemId);
+            }
+
+            return written;
         }
         catch (Exception ex)
         {
@@ -144,12 +156,26 @@ internal static class CassetteStamp
     private static string StampName(string trackKey) =>
         TrackCache.DisplayName(SharedIds.TapePrefix + trackKey);
 
-    /// <summary>Removes the mod stamp, leaving any unrelated user tag alone.</summary>
-    internal static bool Clear(Item item)
+    /// <summary>
+    /// Removes the mod stamp, leaving any unrelated user tag alone, and tells the
+    /// server that the tape is in the inventory again. The track and the item id
+    /// are what the server needs to recreate the item in the profile; pass what
+    /// the caller knows.
+    /// </summary>
+    internal static bool Clear(Item item, string trackKey = null, string tapeItemId = null)
     {
         try
         {
-            if (item == null || !item.TryGetItemComponent<TagComponent>(out var tag) || tag == null)
+            if (item == null)
+            {
+                return true;
+            }
+
+            // The tape left the recorder even when the tag had already been lost
+            // to an item rebuild: the profile still has to get the item back.
+            HeldTapeState.Free(item, trackKey, tapeItemId);
+
+            if (!item.TryGetItemComponent<TagComponent>(out var tag) || tag == null)
             {
                 return true;
             }

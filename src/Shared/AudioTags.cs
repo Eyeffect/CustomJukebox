@@ -741,8 +741,26 @@ internal static class TapeNaming
         return (title, artist, album, display, description);
     }
 
-    private static (string Title, string Artist) Fallback(string raw)
+    /// <summary>
+    /// Name built from the file name alone, the string an untagged file gets.
+    /// The recorder stamp holds this name, so the client and the server have to
+    /// build it identically or the stamp no longer leads back to the track.
+    /// </summary>
+    internal static string FileNameDisplay(string path)
     {
+        var raw = Path.GetFileNameWithoutExtension(path);
+        if (string.IsNullOrEmpty(raw))
+        {
+            return null;
+        }
+
+        var fallback = Fallback(raw);
+        return fallback.Artist != null
+            ? $"{fallback.Artist} - {fallback.Title}"
+            : fallback.Title;
+    }
+
+    private static (string Title, string Artist) Fallback(string raw)    {
         var text = raw.Replace('_', ' ').Replace('.', ' ').Trim();
 
         // "Artist - Title" is the usual naming convention; capture the split so

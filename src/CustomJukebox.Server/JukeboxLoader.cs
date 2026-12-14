@@ -88,7 +88,8 @@ public class JukeboxLoader : IOnLoad
             harmony.PatchAll(typeof(QuestStashPlacementPatch));
             harmony.PatchAll(typeof(ProfileTapeFixup));
             harmony.PatchAll(typeof(LocaleDeliveryCheck));
-            AppendModLog("[CustomJukebox] patches applied: routing, placement, fixup, locale");
+            harmony.PatchAll(typeof(HeldTapeSaveHook));
+            AppendModLog("[CustomJukebox] patches applied: routing, placement, fixup, locale, tape state");
             _logger.Info("[CustomJukebox] quest stash routing patch applied");
         }
         catch (Exception ex)
@@ -160,6 +161,10 @@ public class JukeboxLoader : IOnLoad
             var tags = AudioTagsReader.Read(file);
             var naming = TapeNaming.Resolve(file, tags);
             var title = naming.Display;
+
+            // The recorder stamp is the track name, so the server has to know the
+            // same string the locale shows.
+            JukeboxTrackNames.Register(itemId, title);
 
             var nameKey = itemId + " Name";
             var shortNameKey = itemId + " ShortName";
