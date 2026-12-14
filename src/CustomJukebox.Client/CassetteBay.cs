@@ -515,6 +515,11 @@ internal static class CassetteBay
 
         CassetteStamp.Clear(recorder, trackKey, SafeId(item));
         track.SeenLoaded = false;
+
+        // The recorder is empty again, so a hold the raid deck kept for it from
+        // the raid that carried it here no longer describes it.
+        RaidDeck.HandedBack(recorder);
+
         Diag.Always($"[Jukebox] recorder {Short(recorder)} released tape {Short(trackKey)}");
         return true;
     }

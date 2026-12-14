@@ -58,7 +58,7 @@ internal static class InventoryOps
 
     /// <summary>
     /// Puts the item back into <paramref name="home"/> when that is known, and
-    /// otherwise into the first container the controller finds.
+    /// otherwise into the first place in the player's inventory that takes it.
     /// </summary>
     internal static bool TryAttach(InventoryController controller, Item item, IContainer home = null)
     {
@@ -74,18 +74,199 @@ internal static class InventoryOps
                 return true;
             }
 
-            if (!controller.TryFindLocationForItem(item, out var location) || location == null)
+            if (controller.TryFindLocationForItem(item, out var location)
+                && location != null
+                && TryAdd(controller, item, location))
+            {
+                return true;
+            }
+
+            // The controller's own answer is the fast path, but in a raid it
+            // came back empty for a tape while a pocket special slot was free,
+            // so the previous tape never left the recorder and every swap
+            // stalled. Ask the containers directly instead, which is the same
+            // question a grid or slot answers when the player drags an item.
+            if (!TryFindCarriedLocation(controller, item, out location, out var origin)
+                || location == null)
             {
                 Diag.Once($"[Jukebox] no free slot for item {Short(item)}");
                 return false;
             }
 
-            return TryAdd(controller, item, location);
+            if (!TryAdd(controller, item, location))
+            {
+                return false;
+            }
+
+            Diag.Always($"[Jukebox] item {Short(item)} goes to {origin} ({ContainerName(location)})");
+            return true;
         }
         catch (Exception ex)
         {
             Diag.Warn($"[Jukebox] add threw for item {Short(item)}: {ex.GetType().Name}: {ex.Message}");
             return false;
+        }
+    }
+
+    /// <summary>
+    /// A raid player only carries what is on him, while the stash belongs to the
+    /// hideout. Searching the stash in a raid would move a returned tape out of
+    /// the player's inventory and into a container he cannot open.
+    /// </summary>
+    private static bool IsRaid(InventoryController controller) =>
+        controller is EFT.Player.PlayerOwnerInventoryController;
+
+    private static bool TryFindCarriedLocation(
+        InventoryController controller,
+        Item item,
+        out ItemAddress location,
+        out string origin)
+    {
+        location = null;
+        origin = null;
+
+        var inventory = controller?.Inventory;
+        if (inventory == null)
+        {
+            return false;
+        }
+
+        if (!IsRaid(controller))
+        {
+            // Outside a raid the stash is where a tape belongs, so it is asked
+            // before the equipment. The stash is made of grids, so both passes
+            // land in the same place there.
+            if (TryFindInContainers(inventory.Stash, item, 0, false, out location))
+            {
+                origin = "the stash";
+                return true;
+            }
+
+            if (TryFindInContainers(inventory.SortingTable, item, 0, false, out location))
+            {
+                origin = "the sorting table";
+                return true;
+            }
+        }
+
+        // A tape fits a pocket special slot, which is where the player keeps it
+        // and where the recorder deck inserts it from. Walking the equipment in
+        // item order reaches the secure container grid first, so the slots are
+        // asked first and the grids (secure container, backpack) only after
+        // every slot has refused the item.
+        if (TryFindInContainers(inventory.Equipment, item, 0, true, out location)
+            || TryFindInContainers(inventory.Equipment, item, 0, false, out location))
+        {
+            origin = IsRaid(controller) ? "the carried inventory" : "the equipment";
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Walks a compound item and everything inside it, asking each container for
+    /// a free location. A container that cannot take the item is skipped, and a
+    /// contained compound item (pockets, vest, backpack, case) is walked in turn.
+    /// With <paramref name="slotsOnly"/> only slot containers are asked, which is
+    /// how the pocket special slots win over the grids they hang next to. The
+    /// depth limit keeps a broken item tree from looping.
+    /// </summary>
+    private static bool TryFindInContainers(
+        Item parent,
+        Item item,
+        int depth,
+        bool slotsOnly,
+        out ItemAddress location)
+    {
+        location = null;
+
+        if (parent == null || depth > 8)
+        {
+            return false;
+        }
+
+        ContainerCollection compound;
+        try
+        {
+            compound = parent.TryCast<ContainerCollection>();
+        }
+        catch
+        {
+            return false;
+        }
+
+        if (compound == null)
+        {
+            return false;
+        }
+
+        try
+        {
+            foreach (var container in compound.Containers)
+            {
+                if (container == null || (slotsOnly && !IsSlot(container)))
+                {
+                    continue;
+                }
+
+                if (container.TryFindLocationForItem(item, out location) && location != null)
+                {
+                    return true;
+                }
+            }
+
+            foreach (var container in compound.Containers)
+            {
+                if (container == null)
+                {
+                    continue;
+                }
+
+                foreach (var child in container.Items)
+                {
+                    if (child == null || child.Pointer == item.Pointer)
+                    {
+                        continue;
+                    }
+
+                    if (TryFindInContainers(child, item, depth + 1, slotsOnly, out location))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Diag.Once(
+                $"[Jukebox] container walk failed at {Short(parent)}: {ex.GetType().Name}: {ex.Message}");
+        }
+
+        return false;
+    }
+
+    private static bool IsSlot(IContainer container)
+    {
+        try
+        {
+            return container.TryCast<Slot>() != null;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string ContainerName(ItemAddress location)
+    {
+        try
+        {
+            return location?.Container?.ID ?? "container";
+        }
+        catch
+        {
+            return "container";
         }
     }
 

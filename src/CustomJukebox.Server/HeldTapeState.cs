@@ -258,15 +258,24 @@ internal static class HeldTapeState
                 cleared++;
             }
 
-            if (CreateTape(entry.TapeItemId, entry.TrackKey, stashId, items, byId))
+            // A hold that was never saved (the client played the tape and put it
+            // back between two saves) reports the tape with an id the profile
+            // still has. That is the state the line asks for, not a failure to
+            // retry: mark it applied so the next swap reads the right previous
+            // tape out of the ledger.
+            var present = entry.TapeItemId != Dash && byId.ContainsKey(entry.TapeItemId);
+            if (!present)
             {
-                created++;
-            }
-            else if (entry.TapeItemId != Dash && entry.TrackKey != Dash)
-            {
-                // The template is unknown right now: try again next save.
-                waiting++;
-                continue;
+                if (CreateTape(entry.TapeItemId, entry.TrackKey, stashId, items, byId))
+                {
+                    created++;
+                }
+                else if (entry.TapeItemId != Dash && entry.TrackKey != Dash)
+                {
+                    // The template is unknown right now: try again next save.
+                    waiting++;
+                    continue;
+                }
             }
 
             ledger[entry.RecorderId] = Copy(entry);
@@ -419,7 +428,7 @@ internal static class HeldTapeState
             return null;
         }
 
-        var entries = new List<Entry>();
+        var entries = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var line in File.ReadAllLines(path))
         {
@@ -453,17 +462,25 @@ internal static class HeldTapeState
                 continue;
             }
 
-            entries.Add(new Entry
+            // A hand-edited file can hold two lines for the same recorder. The
+            // newest sequence wins, the same way the client's own writer would
+            // have left it.
+            if (entries.TryGetValue(parts[0], out var seen) && seen.Seq >= seq)
+            {
+                continue;
+            }
+
+            entries[parts[0]] = new Entry
             {
                 RecorderId = parts[0],
                 Held = held,
                 TrackKey = parts[2],
                 TapeItemId = parts[3],
                 Seq = seq
-            });
+            };
         }
 
-        return entries;
+        return entries.Values.ToList();
     }
 
     private static Dictionary<string, Applied> ReadLedger(string dir)

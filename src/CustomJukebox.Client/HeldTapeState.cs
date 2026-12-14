@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 using EFT.InventoryLogic;
@@ -242,7 +243,9 @@ internal static class HeldTapeState
         var text = new StringBuilder();
         text.Append("# custom jukebox: <recorderId> <hold|free> <trackKey|-> <tapeItemId|-> <seq>\n");
 
-        foreach (var pair in Entries)
+        // One line per recorder, in a stable order: the file is hand-editable
+        // and a stable order makes a changed line easy to spot.
+        foreach (var pair in Entries.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
         {
             var entry = pair.Value;
             text.Append(pair.Key).Append(' ')
@@ -279,6 +282,15 @@ internal static class HeldTapeState
                 "[Jukebox] held tape state could not be replaced in place (server reading it?), " +
                 "writing it directly");
             File.WriteAllText(path, text.ToString(), new UTF8Encoding(false));
+
+            try
+            {
+                File.Delete(temp);
+            }
+            catch
+            {
+                // A leftover .tmp is harmless; the next write replaces it.
+            }
         }
 
         Diag.Always($"[Jukebox] held tape state written: {Entries.Count} recorder(s) -> {path}");

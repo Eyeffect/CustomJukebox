@@ -117,6 +117,37 @@ internal static class RaidDeck
     }
 
     /// <summary>
+    /// The tape came back out of the recorder outside a raid (the hideout deck
+    /// ejected it). A hold retired by the raid that carried it still names that
+    /// track, and the next raid would restore it into an empty recorder and mint
+    /// a second copy of the tape.
+    /// </summary>
+    internal static void HandedBack(RecorderItem recorder)
+    {
+        try
+        {
+            var hold = Find(SafeId(recorder));
+            if (hold == null)
+            {
+                return;
+            }
+
+            hold.Track = null;
+            hold.PreviousTrack = null;
+            hold.Detached = null;
+            hold.Home = null;
+
+            Diag.Once(
+                $"[Jukebox] deck hold for recorder {CassetteBay.Short(hold.RecorderId)} " +
+                "retired: the tape was handed back outside a raid");
+        }
+        catch (Exception ex)
+        {
+            Diag.Once($"[Jukebox] deck hold retire failed: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    /// <summary>
     /// Records what the game is playing. Called from the inventory controller, so
     /// both "play" and the stop signal (no tape) arrive here.
     /// </summary>
@@ -168,9 +199,6 @@ internal static class RaidDeck
                 hold.Owner = owner;
                 hold.Detached = null;
                 hold.Home = null;
-                hold.Started = UnityEngine.Time.time;
-                hold.Missing = false;
-                hold.LoggedPass = false;
 
                 Diag.Always(
                     $"[Jukebox] recorder {CassetteBay.Short(recorderId)} carried " +
@@ -223,19 +251,22 @@ internal static class RaidDeck
 
             if (hold.Owner == null)
             {
-                // A hold retired at the end of the previous raid: adopt it for
-                // the recorder that came back with this controller.
-                hold.Owner = owner;
-                hold.Detached = null;
-                hold.Home = null;
-                hold.Started = UnityEngine.Time.time;
-                hold.Missing = false;
-                hold.LoggedPass = false;
-
-                if (string.IsNullOrEmpty(hold.PreviousTrack))
+                // Retired when the previous raid ended. It still knows what its
+                // recorder carries, which repairs a stamp lost to an item
+                // rebuild, but it must not be adopted here: this also runs from
+                // the hideout inventory screen, and adopting it there let the
+                // per-frame pass loose on the hideout inventory.
+                var retired = !string.IsNullOrEmpty(hold.Track) ? hold.Track : hold.PreviousTrack;
+                if (string.IsNullOrEmpty(retired) || !CassetteStamp.Write(recorder, retired, null))
                 {
-                    hold.PreviousTrack = hold.Track;
+                    return false;
                 }
+
+                track = retired;
+                Diag.Once(
+                    $"[Jukebox] recorder {CassetteBay.Short(hold.RecorderId)} stamp restored from the " +
+                    $"retired deck: {CassetteBay.Short(track)}");
+                return true;
             }
 
             if (!SameOwner(hold.Owner, owner))
@@ -520,6 +551,12 @@ internal static class RaidDeck
 
         CassetteStamp.Clear(recorder, trackKey ?? TrackOf(item), SafeId(item));
         Unseat(owner, recorder);
+
+        // The track carried out of the previous raid is accounted for now: it
+        // went back into the inventory. Keeping it would restore that stamp over
+        // whatever the recorder holds next if the tag is lost again.
+        hold.PreviousTrack = null;
+
         Diag.Always(
             $"[Jukebox] raid recorder {CassetteBay.Short(hold.RecorderId)} released tape " +
             $"{CassetteBay.Short(trackKey ?? TrackOf(item))}");

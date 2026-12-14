@@ -153,7 +153,10 @@ saved profile matches what the client last reported:
   repairs a stamp that an item rebuild dropped.
 - `free` - clear the stamp and put the tape item back with the id the client
   used, in a free stash cell. Applied once and recorded in
-  `held-tapes-applied.txt`, so a tape sold afterwards is not minted again.
+  `held-tapes-applied.txt`, so a tape sold afterwards is not minted again. A
+  `free` line that names a tape the profile still has (the tape was played and
+  handed back between two saves) is recorded as applied: it asks for state the
+  profile already has.
 
 Swapping takes one more step. Loading B while A is inside reports only the new
 state, so the line for the recorder is `hold B` and nothing is left that names
@@ -189,11 +192,19 @@ stop that is not an eject: the teardown calls `OnGameSessionEnd`, which the mod
 hooks, and the stop that the same teardown reports afterwards leaves the tape and
 the stamp alone, so the profile written on the way out keeps them. The hold is
 retired instead of dropped, and the next raid adopts it for the same recorder and
-writes the stamp back before the first swap is evaluated. Inventory changes are
+writes the stamp back before the first swap is evaluated. The inventory screen
+also asks a retired hold for a stamp the item rebuild dropped, but only reads
+it: adopting the hold there used to let the raid pass run over the hideout
+inventory, and a recorder whose tape was ejected in the hideout is retired from
+the deck as well. Inventory changes are
 deferred to the next 0.25 s pass so the audio path never sees the item move
-underneath it. If the recorder leaves the inventory while it is playing the tape
-stays with it, which is what makes a dropped recorder carry its tape. While the
-recorder is out of the inventory its hold is kept, and the live recorder is
+underneath it. If the recorder leaves the inventory while it is playing, the
+tape stays with it, which is what makes a dropped recorder carry its tape.
+A returned tape goes into the containers the player actually
+carries (equipment slots, pockets, vest, backpack) - each one is asked directly
+whether it takes the item, because the controller's own search answered "no
+free slot" in a raid while a pocket special slot was empty. While the recorder
+is out of the inventory its hold is kept, and the live recorder is
 looked up by id on every pass: picking the recorder back up re-stamps it and
 re-seats its deck from that hold even if the item came back without its tag, and
 a tape held for an earlier play is returned before a newly requested one is
@@ -368,9 +379,15 @@ When a tape goes into the recorder and comes back out:
 [Jukebox] raid play request tape=<track> recorder=<id>
 [Jukebox] raid recorder <id> holds <track> (tape left the inventory)
 [Jukebox] raid recorder <id> released tape <track>
+[Jukebox] item <id> goes to the carried inventory (<container>)
+[Jukebox] item <id> goes to the equipment (<container>)
+[Jukebox] item <id> goes to the stash (<container>)
+[Jukebox] item <id> goes to the sorting table (<container>)
 [Jukebox] recorder <id> left the inventory with tape <track>
 [Jukebox] recorder <id> stamp restored to <track>
 [Jukebox] recorder <id> stamp restored from the deck: <track>
+[Jukebox] recorder <id> stamp restored from the retired deck: <track>
+[Jukebox] deck hold for recorder <id> retired: the tape was handed back outside a raid
 [Jukebox] raid ending: loaded tapes stay with their recorders
 [Jukebox] recorder <id> carried <track> into the new raid
 [Jukebox] recorder <id> shows no stamp here (profile id <id>)
@@ -389,7 +406,10 @@ inventory (stop, or another tape was played); `recorder ... left the inventory`
 means the recorder was dropped or lost while playing, so the tape stays with it;
 `stamp restored` means the game gave the recorder back without its tag and the
 hold rewrote it (`... from the deck` when the recorder panel is what asked for
-it); `raid ending ...` is the session end where the tape stays inside, and
+it, `... from the retired deck` when the hold outlived the raid and only
+supplied the name); `deck hold ... retired` means a tape was ejected through
+the hideout deck, so the hold the raid left behind no longer describes that
+recorder; `raid ending ...` is the session end where the tape stays inside, and
 `carried ... into the new raid` is that hold being adopted by the next raid;
 `shows no stamp here` is a recorder the inventory screen saw without a stamp in
 this session, which is how a stamp that did not survive extraction shows up in
@@ -400,12 +420,19 @@ arrived with a tape inside (previous raid, or picked up from another player) had
 its deck populated again; `stamp rewritten as` means an older key stamp on the
 recorder was replaced with the readable track name.
 
-The mod remembers the container a tape came from and puts it back there. The
-game's own search for a free slot does not look at the pocket special slot or the
-secure container grids, so without that memory a stop answered
-`no free slot for tape ...` and the tape stayed out of the inventory. The same
-failed return also blocked a second tape: the swap waits for the first tape to
-land somewhere, so nothing was taken out of the inventory.
+The mod remembers the container a tape came from and puts it back there. When
+that container is gone (a new raid, or a tape rebuilt from the stamp), it asks
+the containers the player carries, one at a time, in the same way a grid or
+slot answers a drag, and it asks every slot before any grid: a tape that fits a
+pocket special slot goes there instead of into the secure container, which is
+otherwise the first grid a walk of the equipment meets. The controller's own
+search for a free slot does not look inside the pockets or the secure container,
+so a swap in a raid answered `no free slot for item ...` and the tape stayed
+out of the inventory. The same failed return also blocked a second tape: the
+swap waits for the first tape to land somewhere, so nothing was taken out of the
+inventory. `goes to ...` is that search naming the home it found: `the stash`,
+`the sorting table`, `the carried inventory` in a raid, or `the equipment` when
+the stash is full.
 
 Putting a tape back uses the game's own `AddAndRaiseEvents`, which adds the item
 and raises the add and refresh events together, so the open grid shows the tape
