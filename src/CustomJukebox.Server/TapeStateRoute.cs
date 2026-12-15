@@ -1,5 +1,6 @@
 using System;
-using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -12,44 +13,39 @@ using SPTarkov.Server.Core.Utils;
 namespace CustomJukebox.Server;
 
 /// <summary>
-/// What a report answers. The client only looks at the status code, and SPT
-/// shuffles the body like every other route's, so the fields are for the mod's
-/// own bookkeeping and a log line rather than for a readable page.
-/// </summary>
-public sealed class TapeStateReply
-{
-    public bool Ok { get; set; }
-
-    /// <summary>Lines that carried state the server had not seen yet.</summary>
-    public int Accepted { get; set; }
-
-    /// <summary>Recorders the server now knows about.</summary>
-    public int Reported { get; set; }
-
-    public string Error { get; set; }
-}
-
-/// <summary>
-/// The route the client reports tape state to. It is a dynamic route, so the
-/// five fields of a report ride the path and no request body is needed:
+/// The routes the client talks to. Both are dynamic routes, so every field
+/// rides the path and no request body is needed:
 ///
-/// <code>GET /singleplayer/customjukebox/tape-state/&lt;recorder&gt;/&lt;hold|free&gt;/&lt;track&gt;/&lt;tape&gt;/&lt;seq&gt;</code>
+/// <code>
+/// GET /singleplayer/customjukebox/tape-state/&lt;recorder&gt;/&lt;hold|free&gt;/&lt;track&gt;/&lt;tape&gt;/&lt;seq&gt;
+/// GET /singleplayer/customjukebox/tape-list
+/// </code>
 ///
 /// A GET is deliberate. SPT de-shuffles the body of every POST outside a small
 /// set of paths, so a plain JSON body arrives mangled at a route of our own; a
 /// request with no body has nothing to mangle, and it can be replayed from a
 /// browser (or <c>curl -k</c>) when a state needs to be fixed by hand.
 ///
-/// The reply is shuffled the way SPT answers every route, so it is not meant to
-/// be read: the client checks the status code, and what a report changed is in
-/// the server log. The <c>/singleplayer</c> prefix groups the route with the
-/// mod routes SPT already serves.
+/// The replies are plain strings. A dynamic route in SPT 5.0 casts the handler
+/// result to <see cref="string"/>; any other object becomes a null body and SPT
+/// answers 404 "UNHANDLED RESPONSE" even though the handler ran. The listener
+/// wraps the text in zlib without a <c>Content-Encoding</c> header, so a reader
+/// outside the game decodes it with zlib/deflate. The <c>/singleplayer</c>
+/// prefix groups the routes with the mod routes SPT already serves.
+///
+/// The state route is the write channel: a report is idempotent by its sequence
+/// number, and the reply is <c>ok &lt;accepted&gt; &lt;known&gt;</c>.
+/// The list route is the read channel: after a game restart the client cannot
+/// rely on <c>upd.Tag</c> becoming a readable <c>TagComponent</c>, so it reads
+/// the state back and stamps its recorders from this list.
 /// </summary>
 public static class TapeStateRoute
 {
     internal const string Path = "/singleplayer/customjukebox/tape-state";
 
-    /// <summary>Segments after the route: recorder, state, track, tape, sequence.</summary>
+    internal const string ListPath = "/singleplayer/customjukebox/tape-list";
+
+    /// <summary>Segments after the report route: recorder, state, track, tape, sequence.</summary>
     private const int Fields = 5;
 
     internal static ValueTask<object> Handle(
@@ -59,28 +55,59 @@ public static class TapeStateRoute
         string output,
         CancellationToken cancellationToken)
     {
-        var reply = new TapeStateReply();
-
         try
         {
             var line = LineFrom(url);
             if (line == null)
             {
-                reply.Error = "the url does not carry a five-field tape state record";
-                return new ValueTask<object>(reply);
+                return new ValueTask<object>("err the url does not carry a five-field tape state record");
             }
 
-            reply.Accepted = HeldTapeState.MergeLines(new[] { line });
-            reply.Reported = HeldTapeState.Count;
-            reply.Ok = true;
+            var accepted = HeldTapeState.MergeLines(new[] { line });
+            return new ValueTask<object>($"ok {accepted} {HeldTapeState.Count}");
         }
         catch (Exception ex)
         {
-            reply.Error = $"{ex.GetType().Name}: {ex.Message}";
             JukeboxTapeIds.Log?.Warning($"[CustomJukebox] tape state route failed: {ex.Message}");
+            return new ValueTask<object>($"err {ex.GetType().Name}: {ex.Message}");
         }
+    }
 
-        return new ValueTask<object>(reply);
+    /// <summary>
+    /// Sends the state back as the same five-field lines the state file holds,
+    /// one per recorder, under a comment header. The client parses the lines
+    /// with the parser it already uses for its journal.
+    /// </summary>
+    internal static ValueTask<object> HandleList(
+        string url,
+        IRequestData request,
+        MongoId sessionId,
+        string output,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var reports = HeldTapeState.Reports();
+            var text = new StringBuilder(reports.Count * 64 + 96);
+
+            text.Append("# custom jukebox: <recorderId> <hold|free> <trackKey|-> <tapeItemId|-> <seq>\n");
+
+            foreach (var report in reports)
+            {
+                text.Append(report.RecorderId).Append(' ')
+                    .Append(report.Held ? HeldTapeState.HeldState : HeldTapeState.FreeState).Append(' ')
+                    .Append(report.TrackKey).Append(' ')
+                    .Append(report.TapeItemId).Append(' ')
+                    .Append(report.Seq.ToString(CultureInfo.InvariantCulture)).Append('\n');
+            }
+
+            return new ValueTask<object>(text.ToString());
+        }
+        catch (Exception ex)
+        {
+            JukeboxTapeIds.Log?.Warning($"[CustomJukebox] tape list route failed: {ex.Message}");
+            return new ValueTask<object>($"err {ex.GetType().Name}: {ex.Message}");
+        }
     }
 
     /// <summary>
@@ -123,7 +150,7 @@ public static class TapeStateRoute
 }
 
 /// <summary>
-/// Registers the route. SPT 5.x discovers routers through dependency injection:
+/// Registers the routes. SPT 5.x discovers routers through dependency injection:
 /// a router is a singleton in the container and every one of them is asked
 /// whether it handles a path.
 /// </summary>
@@ -133,8 +160,11 @@ public sealed class TapeStateRouter : DynamicRouter
     public TapeStateRouter(JsonUtil jsonUtil)
         : base(jsonUtil, new RouteAction[]
         {
-            // No body type: the state is in the path, so the router passes an
-            // empty request and never tries to deserialize anything.
+            // No body type: the state is in the path (reports) or absent
+            // entirely (list), so the router never tries to deserialize
+            // anything. The list is registered first; the router takes the
+            // first route whose path the url contains.
+            new RouteAction(TapeStateRoute.ListPath, TapeStateRoute.HandleList, null),
             new RouteAction(TapeStateRoute.Path, TapeStateRoute.Handle, null)
         })
     {

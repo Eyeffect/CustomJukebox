@@ -68,6 +68,24 @@ internal static class JukeboxTrackNames
 }
 
 /// <summary>
+/// One recorder's state as the server list route sends it. The fields are the
+/// same five a report carries, so the client can parse the line with the parser
+/// it already uses for its journal.
+/// </summary>
+internal sealed class ReportedTape
+{
+    public string RecorderId { get; set; }
+
+    public bool Held { get; set; }
+
+    public string TrackKey { get; set; }
+
+    public string TapeItemId { get; set; }
+
+    public long Seq { get; set; }
+}
+
+/// <summary>
 /// The profile is written here, not on the client, so a tape the player loaded
 /// in a raid would be back in the stash and the recorder bare after every save.
 /// The client reports what its recorders carry to <see cref="TapeStateRoute"/>,
@@ -93,9 +111,9 @@ internal static class HeldTapeState
 {
     private const string MailboxFile = "held-tapes.txt";
     private const string LedgerFile = "held-tapes-applied.txt";
-    private const string HeldState = "hold";
-    private const string FreeState = "free";
-    private const string Dash = "-";
+    internal const string HeldState = "hold";
+    internal const string FreeState = "free";
+    internal const string Dash = "-";
 
     private static readonly object Gate = new();
 
@@ -158,6 +176,36 @@ internal static class HeldTapeState
                 LoadLocked();
                 return Reported.Count;
             }
+        }
+    }
+
+    /// <summary>
+    /// The state in the form the list route sends it. The client needs this
+    /// after a game restart: the profile's <c>upd.Tag</c> is written here, but
+    /// the client's rebuilt item can load without a <c>TagComponent</c>, so the
+    /// recorder has to be re-stamped from this record on the client side.
+    /// </summary>
+    internal static List<ReportedTape> Reports()
+    {
+        lock (Gate)
+        {
+            LoadLocked();
+
+            var reports = new List<ReportedTape>(Reported.Count);
+
+            foreach (var entry in Reported.Values.OrderBy(entry => entry.RecorderId, StringComparer.OrdinalIgnoreCase))
+            {
+                reports.Add(new ReportedTape
+                {
+                    RecorderId = entry.RecorderId,
+                    Held = entry.Held,
+                    TrackKey = entry.TrackKey,
+                    TapeItemId = entry.TapeItemId,
+                    Seq = entry.Seq
+                });
+            }
+
+            return reports;
         }
     }
 

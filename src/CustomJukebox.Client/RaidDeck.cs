@@ -402,6 +402,20 @@ internal static class RaidDeck
             }
         }
 
+        if (stamp == null
+            && HeldTapeState.TryServerTrack(hold.RecorderId, out var serverTrack, out var serverTapeId)
+            && CassetteStamp.Write(recorder, serverTrack, serverTapeId))
+        {
+            // The recorder came out of an earlier session (or a drop) and the
+            // item rebuild dropped its tag. The server still knows what it
+            // carries, so the stamp and the tape come back before the swap or
+            // stop is evaluated instead of the recorder reading as empty.
+            stamp = serverTrack;
+            Diag.Always(
+                $"[Jukebox] recorder {CassetteBay.Short(hold.RecorderId)} stamp restored from the " +
+                $"server: {CassetteBay.Short(stamp)}");
+        }
+
         Diag.Once(
             $"[Jukebox] raid pass recorder={CassetteBay.Short(hold.RecorderId)} " +
             $"track={desired ?? "<none>"} stamp={stamp ?? "<none>"} " +

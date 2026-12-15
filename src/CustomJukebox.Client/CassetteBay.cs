@@ -103,16 +103,23 @@ internal static class CassetteBay
             }
 
             var stamp = CassetteStamp.Read(recorder);
-            if (stamp == null)
+            if (stamp == null
+                && RaidDeck.TryRestore(controller._controller, recorder, out var restored))
             {
                 // The game rebuilds an item when it is dropped and picked up,
                 // and a rebuilt recorder can come back without its tag. The raid
                 // deck still holds the tape at that point, so the stamp is
                 // written again from there before the deck is read.
-                if (RaidDeck.TryRestore(controller._controller, recorder, out var restored))
-                {
-                    stamp = restored;
-                }
+                stamp = restored;
+            }
+
+            if (stamp == null && TryServerStamp(recorder, out var serverStamp))
+            {
+                // After a game restart there is no deck hold yet, and the tag
+                // the server wrote into the profile can load without a
+                // TagComponent on the client. The server's state is the record
+                // of what the recorder carries, so it is stamped back here.
+                stamp = serverStamp;
             }
 
             if (stamp == null)
@@ -177,15 +184,21 @@ internal static class CassetteBay
                 }
 
                 var track = CassetteStamp.Read(recorder);
-                if (track == null)
+                if (track == null
+                    && RaidDeck.TryRestore(itemController, recorder, out var restored))
                 {
                     // The tag is client state and can be missing after the game
                     // rebuilt the recorder; the raid deck still knows what the
                     // recorder carries.
-                    if (RaidDeck.TryRestore(itemController, recorder, out var restored))
-                    {
-                        track = restored;
-                    }
+                    track = restored;
+                }
+
+                if (track == null && TryServerStamp(recorder, out var serverTrack))
+                {
+                    // No hold in this process: the recorder came out of an
+                    // earlier session. The server kept the state the profile's
+                    // tag could not deliver, so the stamp is written from it.
+                    track = serverTrack;
                 }
 
                 if (track != null)
@@ -194,16 +207,51 @@ internal static class CassetteBay
                     continue;
                 }
 
-                // Tells a stamp that did not survive the trip out of the raid
-                // apart from a recorder that never held anything.
+                // A recorder with neither a tag nor a server record is empty:
+                // nothing was ever loaded, or the tape was handed back.
                 Diag.Once(
-                    $"[Jukebox] recorder {Short(recorder)} shows no stamp here " +
-                    $"(profile id {recorder.Id})");
+                    $"[Jukebox] recorder {Short(recorder)} carries no tape " +
+                    $"(no stamp, server has no hold; profile id {recorder.Id})");
             }
         }
         catch (Exception ex)
         {
             Diag.Once($"[Jukebox] stamp upgrade failed: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Writes the stamp the server kept for a recorder. This is the restart
+    /// path: the server applies the tag to the profile before the client loads
+    /// it, but a rebuilt client item can load without a <c>TagComponent</c>, so
+    /// the same five-field state is read back and turned into a tag the client
+    /// can read. A recorder the server has no hold for is left alone.
+    /// </summary>
+    private static bool TryServerStamp(RecorderItem recorder, out string track)
+    {
+        track = null;
+
+        try
+        {
+            if (!HeldTapeState.TryServerTrack(SafeId(recorder), out var trackKey, out var tapeItemId))
+            {
+                return false;
+            }
+
+            if (!CassetteStamp.Write(recorder, trackKey, tapeItemId))
+            {
+                return false;
+            }
+
+            track = trackKey;
+            Diag.Once(
+                $"[Jukebox] recorder {Short(recorder)} stamp restored from the server: {Short(track)}");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Diag.Once($"[Jukebox] server stamp restore failed: {ex.GetType().Name}: {ex.Message}");
+            return false;
         }
     }
 

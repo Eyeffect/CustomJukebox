@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
@@ -40,11 +41,17 @@ internal static class HeldTapeState
     /// <summary>The dynamic route the server mod registers, one record per path.</summary>
     internal const string RoutePath = "/singleplayer/customjukebox/tape-state";
 
+    /// <summary>The read route: every recorder's state, so a restart can restore stamps.</summary>
+    internal const string ListPath = "/singleplayer/customjukebox/tape-list";
+
     /// <summary>Reports the server has not acknowledged yet, replayed on the next start.</summary>
     internal const string JournalFile = "held-tapes-outbox.txt";
 
     /// <summary>How long a state change waits for its report. A local post is a few milliseconds.</summary>
     private const int AckTimeoutMs = 250;
+
+    /// <summary>How long a missing list is waited for before a UI pass gives up on it.</summary>
+    private const int FirstReadTimeoutMs = 1500;
 
     private const int JournalAttempts = 5;
 
@@ -60,6 +67,9 @@ internal static class HeldTapeState
     /// <summary>What each recorder last reported, so a caller that knows only half the state can repeat it.</summary>
     private static readonly Dictionary<string, Entry> Entries = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>What the server said on the last successful list read, for stamp restore.</summary>
+    private static readonly Dictionary<string, Entry> OnServer = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Reports still waiting for the server.</summary>
     private static readonly Dictionary<string, Entry> Pending = new(StringComparer.OrdinalIgnoreCase);
 
@@ -68,13 +78,19 @@ internal static class HeldTapeState
     private static readonly AutoResetEvent Wake = new(false);
     private static readonly ManualResetEventSlim Settled = new(false);
 
+    /// <summary>Released by the first read attempt, so a UI pass waits only once.</summary>
+    private static readonly ManualResetEventSlim FirstRead = new(false);
+
     private static HttpClient _http;
     private static Thread _sender;
+    private static string _base;
     private static string _url;
     private static bool _urlResolved;
     private static string _journal;
     private static bool _journalResolved;
     private static bool _started;
+    private static volatile bool _needsRefresh;
+    private static bool _readOnce;
     private static long _seq;
     private static long _lastFailure;
 
@@ -88,6 +104,73 @@ internal static class HeldTapeState
 
     /// <summary>Starts the reporter and retries whatever the journal still holds.</summary>
     internal static void Tick() => EnsureStarted();
+
+    /// <summary>
+    /// The tape the server says a recorder carries, for a recorder whose item
+    /// tag did not survive a game restart. The profile's <c>upd.Tag</c> can load
+    /// without a <c>TagComponent</c> on the client, so this read is the only
+    /// record of what is inside at that point. Returns false when the server
+    /// knows nothing, the recorder is empty, or the track's file is gone.
+    /// </summary>
+    internal static bool TryServerTrack(string recorderId, out string trackKey, out string tapeItemId)
+    {
+        trackKey = null;
+        tapeItemId = null;
+
+        if (string.IsNullOrEmpty(recorderId))
+        {
+            return false;
+        }
+
+        // The first inventory pass after a restart is exactly when this is
+        // needed. Wait briefly for the read the reporter already started;
+        // every later call uses the cache.
+        if (!_readOnce)
+        {
+            EnsureStarted();
+            FirstRead.Wait(FirstReadTimeoutMs);
+        }
+
+        try
+        {
+            lock (Gate)
+            {
+                Entry best = null;
+
+                if (Entries.TryGetValue(recorderId, out var local) && local != null)
+                {
+                    best = local;
+                }
+
+                if (OnServer.TryGetValue(recorderId, out var server)
+                    && server != null
+                    && (best == null || server.Seq > best.Seq))
+                {
+                    best = server;
+                }
+
+                if (best == null
+                    || !best.Held
+                    || string.IsNullOrEmpty(best.TrackKey)
+                    || best.TrackKey == Dash
+                    || !TrackCache.HasTrack(SharedIds.TapePrefix + best.TrackKey))
+                {
+                    return false;
+                }
+
+                trackKey = best.TrackKey;
+                tapeItemId = string.IsNullOrEmpty(best.TapeItemId) || best.TapeItemId == Dash
+                    ? null
+                    : best.TapeItemId;
+                return true;
+            }
+        }
+        catch (Exception ex)
+        {
+            Diag.Once($"[Jukebox] server tape state lookup failed: {ex.GetType().Name}: {ex.Message}");
+            return false;
+        }
+    }
 
     private static void Update(Item recorder, bool held, string trackKey, string tapeItemId)
     {
@@ -192,6 +275,7 @@ internal static class HeldTapeState
 
             _started = true;
             LoadJournal();
+            _needsRefresh = true;
 
             try
             {
@@ -221,14 +305,142 @@ internal static class HeldTapeState
         {
             try
             {
-                Wake.WaitOne(30000);
+                // A state waiting in the journal goes out before the read, so
+                // the list the game starts from reflects the newest report.
+                Wake.WaitOne(_needsRefresh ? 15000 : 30000);
                 Flush();
+
+                if (_needsRefresh)
+                {
+                    Refresh();
+                }
             }
             catch (Exception ex)
             {
                 Diag.Once($"[Jukebox] tape state sender threw: {ex.GetType().Name}: {ex.Message}");
             }
         }
+    }
+
+    /// <summary>
+    /// Reads every recorder's state from the server. Runs on the sender thread;
+    /// a failed read is retried on the next wait, and the local journal stays
+    /// the newest source for anything that has not been acknowledged yet.
+    /// </summary>
+    private static void Refresh()
+    {
+        try
+        {
+            var url = ListUrl();
+            if (url == null)
+            {
+                return;
+            }
+
+            using var response = Client().GetAsync(url).GetAwaiter().GetResult();
+            if (!response.IsSuccessStatusCode)
+            {
+                Diag.Once($"[Jukebox] tape state list answered {(int)response.StatusCode} {response.StatusCode}");
+                NoteReadFailure();
+                return;
+            }
+
+            var raw = response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
+            var lines = ReadList(Decode(raw));
+
+            var changed = false;
+
+            lock (Gate)
+            {
+                foreach (var entry in lines)
+                {
+                    if (!OnServer.TryGetValue(entry.RecorderId, out var seen)
+                        || seen.Seq < entry.Seq
+                        || seen.Held != entry.Held
+                        || !string.Equals(seen.TrackKey, entry.TrackKey, StringComparison.OrdinalIgnoreCase)
+                        || !string.Equals(seen.TapeItemId, entry.TapeItemId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        OnServer[entry.RecorderId] = entry;
+                        changed = true;
+                    }
+
+                    // A pending report is newer than anything the server has
+                    // applied, so it must not be overwritten by the read.
+                    if (!Entries.TryGetValue(entry.RecorderId, out var local)
+                        || local == null
+                        || local.Seq <= entry.Seq)
+                    {
+                        Entries[entry.RecorderId] = entry;
+                    }
+                }
+            }
+
+            _needsRefresh = false;
+
+            if (changed || lines.Count > 0)
+            {
+                Diag.Always($"[Jukebox] tape state read from the server: {lines.Count} recorder(s)");
+            }
+            else
+            {
+                Diag.Once("[Jukebox] tape state read from the server: no recorders");
+            }
+        }
+        catch (Exception ex)
+        {
+            Diag.Once($"[Jukebox] tape state list failed: {ex.GetType().Name}: {ex.Message}");
+            NoteReadFailure();
+        }
+        finally
+        {
+            _readOnce = true;
+            FirstRead.Set();
+        }
+    }
+
+    /// <summary>
+    /// SPT wraps a route's text in zlib without setting <c>Content-Encoding</c>.
+    /// The game's runtime has no <see cref="ZLibStream"/>, so the two-byte zlib
+    /// header is skipped and the deflate payload read directly (the Adler-32
+    /// trailer is ignored by <see cref="DeflateStream"/>).
+    /// </summary>
+    private static string Decode(byte[] raw)
+    {
+        if (raw == null || raw.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        if (raw.Length > 2 && raw[0] == 0x78 && (raw[1] == 0x01 || raw[1] == 0x9c || raw[1] == 0xda))
+        {
+            using var input = new MemoryStream(raw, 2, raw.Length - 2, false);
+            using var deflate = new DeflateStream(input, CompressionMode.Decompress);
+            using var reader = new StreamReader(deflate, Encoding.UTF8);
+            return reader.ReadToEnd();
+        }
+
+        return Encoding.UTF8.GetString(raw);
+    }
+
+    /// <summary>The state lines in a list reply, parsed with the journal parser.</summary>
+    private static List<Entry> ReadList(string text)
+    {
+        var lines = new List<Entry>();
+
+        if (string.IsNullOrEmpty(text))
+        {
+            return lines;
+        }
+
+        foreach (var line in text.Split('\n'))
+        {
+            if (TryParseLine(line.Trim(), out var entry))
+            {
+                lines.Add(entry);
+            }
+        }
+
+        return lines;
     }
 
     private static void Flush()
@@ -395,9 +607,21 @@ internal static class HeldTapeState
         }
 
         // The listener is HTTPS-only; http.json has an address but no scheme.
-        _url = $"https://{ip}:{port}{RoutePath}";
+        _base = $"https://{ip}:{port}";
+        _url = _base + RoutePath;
         Diag.Always($"[Jukebox] tape state route: {_url}");
         return _url;
+    }
+
+    /// <summary>The read route on the same listener.</summary>
+    private static string ListUrl()
+    {
+        if (Url() == null)
+        {
+            return null;
+        }
+
+        return _base + ListPath;
     }
 
     /// <summary>The value of a flat string field in a small json file.</summary>
@@ -698,5 +922,20 @@ internal static class HeldTapeState
         Diag.Warn(
             $"[Jukebox] tape state not reported yet ({Pending.Count} waiting): {_url ?? "server address unknown"}; " +
             "kept in the journal and retried");
+    }
+
+    /// <summary>The read channel is down; stamps fall back to the local state.</summary>
+    private static void NoteReadFailure()
+    {
+        var now = Environment.TickCount64;
+        if (_lastFailure != 0 && now - _lastFailure < 30000)
+        {
+            return;
+        }
+
+        _lastFailure = now;
+        Diag.Warn(
+            $"[Jukebox] tape state list not read yet: {_url ?? "server address unknown"}; " +
+            "retried on the next pass");
     }
 }

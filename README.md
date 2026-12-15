@@ -146,9 +146,11 @@ GET /singleplayer/customjukebox/tape-state/<recorderId>/<hold|free>/<trackKey|->
 It is a dynamic route, so the record rides the path and there is no request
 body: SPT de-shuffles the body of every POST outside a small set of paths, and a
 path with no body cannot be mangled that way. It also means a report can be sent
-by hand, from a browser or `curl -k`, while the game is closed. The reply comes
-back in SPT's shuffled form like every other route, so the client only checks
-the status code; what a report changed is in the server log.
+by hand, from a browser or `curl -k`, while the game is closed. The reply is the
+plain string `ok <accepted> <known>`: a dynamic route in SPT 5.0 casts the
+handler result to `string`, and any other object becomes a null body that SPT
+answers with a 404 even though the handler ran. What a report changed is in the
+server log.
 
 The server keeps the state in memory and applies it when it loads a profile and
 again in a prefix on `SaveServer.SaveProfileAsync`, so whatever a raid merge did
@@ -171,6 +173,39 @@ record to a journal, `BepInEx/plugins/CustomJukebox/held-tapes-outbox.txt`,
 before sending it and clears the journal line once the server answers; a report
 the server never acknowledged (game closed, server down) is replayed on the next
 start.
+
+### Reading the state back after a restart
+
+The tag is in the saved profile, but the rebuilt client item does not always come
+back with a readable `TagComponent`: `upd.Tag` is in the save and
+`CassetteStamp.Read` still finds no component on the new item. A recorder loaded
+after a game restart therefore looked empty even though the server had stamped
+it. The client reads the state back instead of trusting the rebuilt item:
+
+```
+GET /singleplayer/customjukebox/tape-list
+```
+
+The reply is the same five-field lines the state file holds, one per recorder
+under a `#` header. It is read once at start after the journal is replayed, and
+retried every 15 seconds until it succeeds. The lines are parsed with the journal
+parser and kept per recorder; a recorder with no readable stamp is stamped from
+the newest record, and `CassetteBay` and `RaidDeck` fall back to the same record
+when they find a recorder without a tag. `TryServerTrack` takes the newer of the
+server record and a pending local report, so a `free` the server has not
+acknowledged yet cannot be overridden by the older `hold` still in its list.
+
+Like the report reply, the list reply is a plain string, and the listener
+compresses `/singleplayer` replies with zlib but sends no `Content-Encoding`
+header. The client skips the two-byte zlib header and inflates the rest with
+`DeflateStream`, because the runtime has no `ZLibStream`. A `curl -k` check
+decodes it the same way.
+
+```
+[Jukebox] tape state read from the server: 1 recorder(s)
+[Jukebox] recorder 6b0f9b stamp restored from the server: bdc708
+[Jukebox] recorder stamp 'Test Tone'
+```
 
 The server writes its own state to
 `<game>\SPT_Runtime\user\mods\CustomJukebox\held-tapes.txt` in the same five
@@ -354,7 +389,8 @@ Client log (`BepInEx/LogOutput.log`):
 
 ```
 [Jukebox] loaded, tracks folder: ...
-[Jukebox] tape state route: http://127.0.0.1:6969/singleplayer/customjukebox/tape-state
+[Jukebox] tape state route: https://127.0.0.1:6969/singleplayer/customjukebox/tape-state
+[Jukebox] tape state read from the server: 1 recorder(s)
 [Jukebox] indexed 2 track(s), 1 named from tags, in ...
 [Jukebox] heartbeat: main thread in 'idle'
 [Jukebox] decoding kino-gruppa-krovi.mp3 -> jbx_<id> (playback)
@@ -382,7 +418,7 @@ the client journal until it does:
 
 ```
 [Jukebox] tape state post failed: HttpRequestException: ...
-[Jukebox] tape state not reported yet (1 waiting): http://127.0.0.1:6969/singleplayer/customjukebox/tape-state; kept in the journal and retried
+[Jukebox] tape state not reported yet (1 waiting): https://127.0.0.1:6969/singleplayer/customjukebox/tape-state; kept in the journal and retried
 [Jukebox] tape state journal replayed: 1 recorder(s) waiting
 ```
 
