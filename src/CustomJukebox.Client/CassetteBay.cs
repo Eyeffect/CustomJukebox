@@ -31,9 +31,26 @@ internal static class CassetteBay
 {
     private const float CheckInterval = 0.25f;
 
+    /// <summary>
+    /// How long a full inventory pass may be reused. The stash tick, the raid
+    /// tick and the inventory screen all ask for the same list, and a pass over
+    /// a full stash is the most expensive thing this mod does on a timer. The
+    /// snapshot is dropped the moment the mod moves an item itself
+    /// (<see cref="Invalidate"/>), so its own moves are never read back stale;
+    /// the lifetime only covers moves the game makes without telling us, and
+    /// those are noticed on the next tick either way.
+    /// </summary>
+    private const float SnapshotLifetime = 0.5f;
+
     private static readonly List<Session> Sessions = new();
 
     private static float _nextCheck;
+
+    private static int _snapshotGeneration;
+    private static int _cacheGeneration = -1;
+    private static float _cacheTime = -1000f;
+    private static IntPtr _cacheOwner;
+    private static List<Item> _cacheItems;
 
     private sealed class Track
     {
@@ -469,6 +486,9 @@ internal static class CassetteBay
         Sessions.Clear();
         _nextCheck = 0f;
 
+        // The snapshot holds item wrappers from the scene that is going away.
+        Invalidate();
+
         Diag.Always($"[Jukebox] released {dropped} recorder session(s) at the end of the raid");
     }
 
@@ -801,9 +821,22 @@ internal static class CassetteBay
         }
     }
 
-    /// <summary>Every item the controller can see, deduplicated by id.</summary>
+    /// <summary>
+    /// Every item the controller can see, deduplicated by id. The list is reused
+    /// between calls, so callers must read it and never add to or reorder it.
+    /// </summary>
     internal static List<Item> Collect(InventoryController itemController)
     {
+        var now = UnityEngine.Time.time;
+
+        if (_cacheItems != null
+            && _cacheGeneration == _snapshotGeneration
+            && now - _cacheTime < SnapshotLifetime
+            && SameController(_cacheOwner, itemController))
+        {
+            return _cacheItems;
+        }
+
         var items = new List<Item>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -852,7 +885,41 @@ internal static class CassetteBay
             Walk(inventory.Equipment, Consider);
         }
 
+        _cacheOwner = PointerOf(itemController);
+        _cacheItems = items;
+        _cacheTime = now;
+        _cacheGeneration = _snapshotGeneration;
+
         return items;
+    }
+
+    /// <summary>
+    /// Drops the cached inventory pass. Called after the mod moves an item, so a
+    /// move it just made is visible to the very next pass.
+    /// </summary>
+    internal static void Invalidate()
+    {
+        _snapshotGeneration++;
+        _cacheItems = null;
+    }
+
+    private static IntPtr PointerOf(InventoryController controller)
+    {
+        try
+        {
+            return controller?.Pointer ?? IntPtr.Zero;
+        }
+        catch
+        {
+            // A released wrapper has no native object left to ask.
+            return IntPtr.Zero;
+        }
+    }
+
+    private static bool SameController(IntPtr owner, InventoryController controller)
+    {
+        var pointer = PointerOf(controller);
+        return pointer != IntPtr.Zero && pointer == owner;
     }
 
     private static void Walk(Item root, Action<Item> visit)

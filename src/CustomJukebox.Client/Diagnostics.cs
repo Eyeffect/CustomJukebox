@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Generic;
+using System.Collections.Concurrent;
 
 using EFT.UI;
 
@@ -12,7 +12,20 @@ namespace CustomJukebox.Client;
 /// </summary>
 internal static class Diag
 {
-    private static readonly HashSet<string> Seen = new(StringComparer.Ordinal);
+    /// <summary>
+    /// Messages already written. This is filled from the main thread, from the
+    /// watchdog and from the tape-state reporter at the same time, so it has to
+    /// be thread safe: a plain HashSet written by two threads at once can
+    /// corrupt its own buckets and throw inside the log call it was serving.
+    /// </summary>
+    private static readonly ConcurrentDictionary<string, byte> Seen = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// A long session with many distinct messages must not grow this forever.
+    /// Clearing repeats a few messages once, which is cheaper than a log store
+    /// that keeps every line a 30 hour session ever wrote.
+    /// </summary>
+    private const int SeenLimit = 4096;
 
     /// <summary>
     /// What the main thread is doing right now. Written before each per-frame
@@ -29,7 +42,17 @@ internal static class Diag
 
     internal static void Once(string message)
     {
-        if (Seen.Add(message))
+        if (string.IsNullOrEmpty(message))
+        {
+            return;
+        }
+
+        if (Seen.Count >= SeenLimit)
+        {
+            Seen.Clear();
+        }
+
+        if (Seen.TryAdd(message, 0))
         {
             TrackCache.Log?.LogInfo(message);
         }

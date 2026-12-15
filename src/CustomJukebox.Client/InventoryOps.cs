@@ -47,6 +47,10 @@ internal static class InventoryOps
 
             controller.RaiseRemoveEvent(
                 new RemoveItemEventArgs(item, address, CommandStatus.Succeed, controller));
+
+            // The cached inventory pass still holds this item where it used to
+            // be, so the next pass must walk again.
+            CassetteBay.Invalidate();
             return true;
         }
         catch (Exception ex)
@@ -300,6 +304,7 @@ internal static class InventoryOps
             controller.AddAndRaiseEvents(item, location);
             if (IsAttached(item))
             {
+                CassetteBay.Invalidate();
                 return true;
             }
         }
@@ -317,6 +322,7 @@ internal static class InventoryOps
 
         controller.RaiseAddEvent(
             new AddItemEventArgs(item, location, CommandStatus.Succeed, controller));
+        CassetteBay.Invalidate();
         return true;
     }
 
