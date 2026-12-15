@@ -111,34 +111,13 @@ internal static class CassetteBay
                 return;
             }
 
-            var stamp = CassetteStamp.Read(recorder);
-            if (stamp == null
-                && RaidDeck.TryRestore(controller._controller, recorder, out var restored))
-            {
-                // The game rebuilds an item when it is dropped and picked up,
-                // and a rebuilt recorder can come back without its tag. The raid
-                // deck still holds the tape at that point, so the stamp is
-                // written again from there before the deck is read.
-                stamp = restored;
-            }
-
-            if (stamp == null && TryServerStamp(recorder, out var serverStamp))
-            {
-                // After a game restart there is no deck hold yet, and the tag
-                // the server wrote into the profile can load without a
-                // TagComponent on the client. The server's state is the record
-                // of what the recorder carries, so it is stamped back here.
-                stamp = serverStamp;
-            }
-
+            var stamp = ResolveTrack(controller._controller, recorder);
             if (stamp == null)
             {
                 Diag.Once(
                     $"[Jukebox] prepare recorder {Short(recorder)}: no stamp and no server hold");
                 return;
             }
-
-            UpgradeStampName(recorder, stamp);
 
             var shadow = TapeFactory.CreateShadow(stamp);
             if (shadow == null)
@@ -225,23 +204,11 @@ internal static class CassetteBay
                 return seated;
             }
 
-            var stamp = CassetteStamp.Read(recorder);
-            if (stamp == null && RaidDeck.TryRestore(itemController, recorder, out var restored))
-            {
-                stamp = restored;
-            }
-
-            if (stamp == null && TryServerStamp(recorder, out var serverStamp))
-            {
-                stamp = serverStamp;
-            }
-
+            var stamp = ResolveTrack(itemController, recorder);
             if (stamp == null)
             {
                 return null;
             }
-
-            UpgradeStampName(recorder, stamp);
 
             var shadow = TapeFactory.CreateShadow(stamp);
             if (shadow == null)
@@ -284,23 +251,12 @@ internal static class CassetteBay
                 return false;
             }
 
-            var stamp = CassetteStamp.Read(recorder);
-            if (stamp == null && RaidDeck.TryRestore(itemController, recorder, out var restored))
-            {
-                stamp = restored;
-            }
-
-            if (stamp == null && TryServerStamp(recorder, out var serverStamp))
-            {
-                stamp = serverStamp;
-            }
-
+            var stamp = ResolveTrack(itemController, recorder);
             if (stamp == null)
             {
                 return false;
             }
 
-            UpgradeStampName(recorder, stamp);
             track = stamp;
             return true;
         }
@@ -399,6 +355,36 @@ internal static class CassetteBay
         {
             Diag.Once($"[Jukebox] stamp upgrade failed: {ex.GetType().Name}: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// What a recorder carries, from the three places that know it, in the order
+    /// they can be trusted: its own tag, the raid deck's hold (the tag is lost
+    /// when the game rebuilds the item on a drop and pickup), and the server's
+    /// record (a recorder that came out of an earlier session). The name is
+    /// upgraded to the track's current name before it is returned.
+    /// </summary>
+    private static string ResolveTrack(InventoryController itemController, RecorderItem recorder)
+    {
+        var track = CassetteStamp.Read(recorder);
+
+        if (track == null
+            && RaidDeck.TryRestore(itemController, recorder, out var restored))
+        {
+            track = restored;
+        }
+
+        if (track == null && TryServerStamp(recorder, out var serverTrack))
+        {
+            track = serverTrack;
+        }
+
+        if (track != null)
+        {
+            UpgradeStampName(recorder, track);
+        }
+
+        return track;
     }
 
     /// <summary>

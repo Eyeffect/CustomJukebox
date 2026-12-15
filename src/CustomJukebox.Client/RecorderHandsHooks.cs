@@ -32,10 +32,22 @@ internal static class RecorderHandsTapeObjectHook
                 return true;
             }
 
+            var tapeId = ModTape.TapeId(tapeItem);
+
+            if (TapeModel.VanillaFailed)
+            {
+                // The bundle is here; the vanilla setup itself threw for this
+                // tape earlier in the scene. Running it again would throw again.
+                Diag.Once(
+                    $"[Jukebox] tape {CassetteBay.Short(tapeId)}: the hands setup already failed " +
+                    "in this scene, the hands object stays skipped");
+                return false;
+            }
+
             if (TapeModel.IsLoaded(tapeItem))
             {
                 Diag.Once(
-                    $"[Jukebox] tape {CassetteBay.Short(ModTape.TapeId(tapeItem))} has a model: " +
+                    $"[Jukebox] tape {CassetteBay.Short(tapeId)} has a model: " +
                     "the hands object is built");
                 return true;
             }
@@ -44,13 +56,46 @@ internal static class RecorderHandsTapeObjectHook
             // and keep this one from aborting the hands setup.
             TapeModel.Preload(tapeItem);
             Diag.Once(
-                $"[Jukebox] tape {CassetteBay.Short(ModTape.TapeId(tapeItem))} has no model yet: " +
+                $"[Jukebox] tape {CassetteBay.Short(tapeId)} has no model: " +
                 "the hands object is skipped");
             return false;
         }
         catch
         {
-            return true;
+            // A mod tape is the case this hook exists for: when the check itself
+            // fails, keep the object out rather than run into the same throw.
+            return false;
         }
+    }
+
+    /// <summary>
+    /// The vanilla setup can still throw for a reason other than the bundle
+    /// (a pool that was never registered, for instance). Letting that escape
+    /// aborts the whole hands setup, which is what left the player's mouse look
+    /// throwing every frame. The exception is swallowed and the tape stays
+    /// skipped for the rest of the scene.
+    /// </summary>
+    [HarmonyFinalizer]
+    private static Exception Finalizer(Exception __exception, Item tapeItem)
+    {
+        if (__exception == null)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (ModTape.IsModTape(tapeItem))
+            {
+                TapeModel.NoteVanillaFailure(ModTape.TapeId(tapeItem));
+                return null;
+            }
+        }
+        catch
+        {
+            // Fall through: the game's own error is reported as it was.
+        }
+
+        return __exception;
     }
 }

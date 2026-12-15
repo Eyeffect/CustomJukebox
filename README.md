@@ -294,7 +294,7 @@ was not in the raid's asset graph: the instantiation threw
 (`LateUpdate` then spammed null references through `MouseLook`).
 
 `TapeModel` removes the cause instead of working around it. It reads the bundle
-paths off the tape template (`Prefab` and every entry of `AllResources`), and
+paths off the tape template (`AllResources`, which includes the prefab), and
 retains them on the raid's assets system
 (`GameWorld.ObjectsFactory.EasyAssets`) as soon as a stand-in tape is built -
 that is, while the recorder panel is still listing its tapes, seconds before the
