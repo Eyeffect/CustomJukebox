@@ -82,6 +82,18 @@ Two halves that share one deterministic id scheme:
    the recorder logs `Cant find tape subtitle data` and plays nothing.
 8. The vanilla recorder (stash panel or raid controller) then plays it like any
    other tape.
+9. A tape that travelled inside a recorder has no item of its own, so in a raid
+   the recorder's own list would be empty and nothing could be played after a
+   restart. The list therefore adds the carried track itself when the recorder is
+   equipped (`raid list offers the tape recorder <id> carries: <track>`).
+10. Pressing play takes the recorder into the hands, and the hands animation
+    instantiates the tape's world model from its template prefab. That bundle is
+    not loaded in a raid for a tape like this, so the mod asks the raid's assets
+    system for it while the recorder lists the tape
+    (`tape model: asked the raid for N bundle(s)`). Once it is in, the animation
+    runs unchanged and the tape is visible; while it is still loading the hands
+    object is skipped so the setup cannot abort (see
+    **The tape in the hands animation**).
 
 A tape is recognised by its template id: `jbx_` + template id must be a track
 key of a file in the tracks folder. Vanilla tapes never match, so the mod does
@@ -270,6 +282,34 @@ into the new raid`. What a raid cannot do yet is take the tape back out of a
 stamped recorder picked up from someone else: the stamp is kept, and the stash
 deck is where such a tape comes back out.
 
+### The tape in the hands animation
+
+Pressing play in a raid again takes the recorder into the hands, and
+`RecorderHandsController.SetTapeObject` builds the tape's world model from the
+template's prefab. A mod tape is a clone of a vanilla quest tape, so that prefab
+is the vanilla tape's bundle - and a raid only loads the bundles of the items it
+starts with. A tape that travelled inside a recorder has no item, so the bundle
+was not in the raid's asset graph: the instantiation threw
+`...bundle is not loaded`, the hands setup aborted, and the animation never ran
+(`LateUpdate` then spammed null references through `MouseLook`).
+
+`TapeModel` removes the cause instead of working around it. It reads the bundle
+paths off the tape template (`Prefab` and every entry of `AllResources`), and
+retains them on the raid's assets system
+(`GameWorld.ObjectsFactory.EasyAssets`) as soon as a stand-in tape is built -
+that is, while the recorder panel is still listing its tapes, seconds before the
+player presses play. The retain is what schedules the load; nothing blocks the
+main thread. The tokens are held until the raid ends, because a dropped token
+releases the bundle again.
+
+The hands hook then lets the vanilla path run when `IsAssetLoaded` answers true,
+and skips the object only while the bundle is still arriving, which keeps the
+hands controller working exactly as it did before. Log lines:
+`tape model: asked the raid for N bundle(s)`,
+`tape ... has a model: the hands object is built`,
+`tape ... has no model yet: the hands object is skipped`, and
+`released N tape model token(s) at the end of the raid`.
+
 The vanilla stash panel starts a study operation when a tape plays and leaves it
 running for the tape's whole duration, even after the panel is closed. While the
 panel is hidden its AudioSource is disabled, so every progress tick made the
@@ -437,6 +477,11 @@ When the recorder builds its tape list:
 [Jukebox] tape item jbx_<id>: class=Item quest=False templateClass=ItemTemplate
 [Jukebox] FindTapes(inventory): scanned=<n> vanilla=0 added=1 total=1
 [Jukebox] shadow tape ok id=<item> tapeId=jbx_<id> name='<locale key>'
+[Jukebox] tape model: asked the raid for 1 bundle(s): assets/content/items/infosubject/item_info_recorder/item_info_recorder_tape_<vanilla tape>.bundle
+[Jukebox] raid list offers the tape recorder <id> carries: <track>
+[Jukebox] tape <track> has a model: the hands object is built
+[Jukebox] tape <track> has no model yet: the hands object is skipped
+[Jukebox] released 1 tape model token(s) at the end of the raid
 ```
 
 When a tape goes into the recorder and comes back out:
@@ -576,10 +621,16 @@ loaded (log line: `moved N tape(s) back to the stash`).
 - Audio is 2D (attached to the recorder UI source), not positional world sound.
   In SPT that is fine; other "players" do not exist.
 - In a raid the game starts the tape through the inventory audio path
-  (`PlayerInventoryController.PlayTapeAudio`). The hands-controller path
-  (`StartPlayingAudioClip`) does not run for a mod tape, so the insert animation
-  is not driven by it.
-- Tapes are cloned, not modelled - they use the vanilla tape prefab and icon.
+  (`PlayerInventoryController.PlayTapeAudio`), not the hands controller's
+  `StartPlayingAudioClip`. The hands animation still runs (and now shows the tape
+  model, see **The tape in the hands animation**), but it is not what plays the
+  sound.
+- Tapes are cloned, not modelled - they use the vanilla tape prefab and icon, so
+  every custom tape looks like the same vanilla tape in the hands.
+- The tape's model bundle is requested when the recorder lists the tape. Pressing
+  play in the same instant takes the old path for that one attempt (the object is
+  skipped, audio still plays); a second later the bundle is in and the animation
+  shows the tape.
 - The pocket special slot and the secure container accept a mod tape because the
   server adds the tape id to their item lists. Any other container with a fixed
   list still refuses it, because the mod does not touch lists it was not asked
@@ -593,8 +644,9 @@ loaded (log line: `moved N tape(s) back to the stash`).
   that save the item is still unknown to the server, so dragging it in that
   window can be refused; the tape itself is not lost.
 - The tape list scans your equipment flat and the stash as a tree. A tape inside
-  an item case or a backpack in the stash is listed; a tape inside the recorder
-  is not, because it is the tape that is already loaded.
+  an item case or a backpack in the stash is listed. A tape that is inside the
+  recorder has no item of its own, so it is not scanned; in a raid the list adds
+  the carried track itself, so it can still be played after a restart.
 - No track list UI beyond the vanilla recorder panel: it shows the tape name,
   progress and the text track (title, then artist/album for custom tapes).
 - Vanilla tapes remain untouched and still carry their quest conditions.

@@ -82,10 +82,18 @@ internal static class TapeFactory
                 return null;
             }
 
-            return ShadowTape.Build(
+            var tape = ShadowTape.Build(
                 template,
                 SharedIds.TapePrefix + trackKey,
                 MongoID.Generate().ToString());
+
+            // The hands animation builds the tape's world model from its
+            // template, and a raid does not have that bundle unless something
+            // asks for it. Asking here, while the panel is still open, means
+            // the model is there by the time the player presses play.
+            TapeModel.Preload(tape);
+
+            return tape;
         }
         catch (Exception ex)
         {

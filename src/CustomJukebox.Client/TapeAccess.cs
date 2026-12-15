@@ -3,6 +3,7 @@ using System.Collections.Generic;
 
 using EFT;
 using EFT.InventoryLogic;
+using EFT.UI;
 
 using HarmonyLib;
 
@@ -121,6 +122,10 @@ internal static class FindTapesInventoryPatch
                 var shadow = ShadowTape.Build(item.Template, tapeId, item.Id.ToString());
                 if (shadow != null)
                 {
+                    // A tape in the raid inventory is animated by the same hands
+                    // controller as a carried one, so its model bundle is asked
+                    // for here as well.
+                    TapeModel.Preload(shadow);
                     found.Add(shadow);
                     added++;
                 }
@@ -172,9 +177,41 @@ internal static class FindTapesInventoryPatch
                 }
             }
 
+            // A tape inside a recorder has no inventory item: it left the
+            // profile with the recorder's stamp. In a raid nothing would list it
+            // then, and the player could not play the tape the recorder is
+            // carrying. Offer that tape itself, once, unless a tape of the same
+            // track is already in the list.
+            var offered = 0;
+            try
+            {
+                var itemUi = ItemUiContext.Instance;
+                var owner = itemUi != null ? itemUi._inventoryController : null;
+                if (owner != null
+                    && RaidDeck.InRaid(owner)
+                    && CassetteBay.TryCarried(owner, out var carriedRecorder, out var carriedTrack)
+                    && !HasTrack(found, carriedTrack))
+                {
+                    var carried = TapeFactory.CreateShadow(carriedTrack);
+                    if (carried != null)
+                    {
+                        found.Add(carried);
+                        added++;
+                        offered = 1;
+                        Diag.Once(
+                            $"[Jukebox] raid list offers the tape recorder " +
+                            $"{CassetteBay.Short(carriedRecorder)} carries: {CassetteBay.Short(carriedTrack)}");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Diag.Once($"[Jukebox] carried tape offer failed: {ex.GetType().Name}: {ex.Message}");
+            }
+
             Diag.Always(
                 $"[Jukebox] FindTapes(inventory): scanned={scanned} vanilla={vanillaCount} " +
-                $"added={added} total={found.Count}");
+                $"added={added} total={found.Count} carried={offered}");
 
             foreach (var tape in found)
             {
@@ -198,5 +235,19 @@ internal static class FindTapesInventoryPatch
         {
             Diag.Warn($"[Jukebox] FindTapes diag failed: {ex.GetType().Name}: {ex.Message}");
         }
+    }
+
+    /// <summary>True when the list already holds a tape for this track.</summary>
+    private static bool HasTrack(List<TapeItem> tapes, string trackKey)
+    {
+        foreach (var tape in tapes)
+        {
+            if (CassetteBay.Same(CassetteBay.TrackKeyOf(ModTape.TapeId(tape)), trackKey))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

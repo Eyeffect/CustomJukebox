@@ -64,6 +64,7 @@ public class JukeboxPlugin : BasePlugin
             typeof(TapeLocalizedShortNameByIdPatch),
             typeof(TapeLocalizedValuePatch),
             typeof(RaidInventoryAudioDiag),
+            typeof(RecorderHandsTapeObjectHook),
             typeof(StudyProgressGuardPatch)
         })
         {

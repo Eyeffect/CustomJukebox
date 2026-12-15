@@ -587,7 +587,7 @@ internal static class RaidDeck
     {
         try
         {
-            var inserted = owner?.RecorderController?._insertedTapes;
+            var inserted = CassetteBay.InsertedMap(owner?.RecorderController);
             if (inserted == null || recorder == null || string.IsNullOrEmpty(track))
             {
                 return;
@@ -625,7 +625,7 @@ internal static class RaidDeck
     {
         try
         {
-            var inserted = owner?.RecorderController?._insertedTapes;
+            var inserted = CassetteBay.InsertedMap(owner?.RecorderController);
             if (inserted == null || recorder == null)
             {
                 return;
@@ -679,6 +679,9 @@ internal static class RaidDeck
             }
         }
     }
+
+    /// <summary>True when this controller is a raid inventory, not the stash/hideout deck.</summary>
+    internal static bool InRaid(InventoryController owner) => owner != null && !IsLobby(owner);
 
     /// <summary>
     /// True outside a raid. The stash and the hideout drive the recorder through

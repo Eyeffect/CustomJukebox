@@ -96,8 +96,17 @@ internal static class CassetteBay
                 return;
             }
 
-            var inserted = controller._insertedTapes;
-            if (inserted == null || HasEntry(inserted, recorder))
+            // In a raid this map can be null until a tape is inserted. The
+            // getter then hands back null, and the seat below would be a no-op:
+            // the panel would open with every play control disabled even though
+            // the recorder carries a stamped tape. Create it before the check.
+            var inserted = InsertedMap(controller);
+            if (inserted == null)
+            {
+                return;
+            }
+
+            if (HasEntry(inserted, recorder))
             {
                 return;
             }
@@ -124,6 +133,8 @@ internal static class CassetteBay
 
             if (stamp == null)
             {
+                Diag.Once(
+                    $"[Jukebox] prepare recorder {Short(recorder)}: no stamp and no server hold");
                 return;
             }
 
@@ -132,6 +143,8 @@ internal static class CassetteBay
             var shadow = TapeFactory.CreateShadow(stamp);
             if (shadow == null)
             {
+                Diag.Once(
+                    $"[Jukebox] prepare recorder {Short(recorder)}: no stand-in tape for {Short(stamp)}");
                 return;
             }
 
@@ -148,6 +161,174 @@ internal static class CassetteBay
         catch (Exception ex)
         {
             Diag.Once($"[Jukebox] cassette prepare failed: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// The recorder controller's inserted-tape map. In a raid the backing field
+    /// is null until the game inserts a tape itself, and the property getter
+    /// returns null without creating one; every seat and deck lookup would then
+    /// silently do nothing. Creates the map once on demand.
+    /// </summary>
+    internal static Il2CppSystem.Collections.Generic.Dictionary<RecorderItem, TapeItem> InsertedMap(
+        PlayerRecorderController controller)
+    {
+        if (controller == null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var inserted = controller._insertedTapes;
+            if (inserted != null)
+            {
+                return inserted;
+            }
+
+            inserted = new Il2CppSystem.Collections.Generic.Dictionary<RecorderItem, TapeItem>();
+            controller._insertedTapes = inserted;
+            Diag.Once("[Jukebox] created the recorder inserted-tape map");
+            return controller._insertedTapes;
+        }
+        catch (Exception ex)
+        {
+            Diag.Once($"[Jukebox] inserted-tape map failed: {ex.GetType().Name}: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The recorder panel's last chance to show a carried tape in a raid. If the
+    /// handler was built before the map existed (or without one), seating the
+    /// stamped recorder here gives the panel the tape it should show and returns
+    /// the stand-in so the caller can hand it to the panel as its active tape.
+    /// </summary>
+    internal static TapeItem SeatCarried(InventoryController itemController)
+    {
+        try
+        {
+            var controller = itemController?.RecorderController;
+            if (controller == null || !controller.TryFindEquippedRecorder(out var recorder) || recorder == null)
+            {
+                return null;
+            }
+
+            var inserted = InsertedMap(controller);
+            if (inserted == null)
+            {
+                return null;
+            }
+
+            if (Inserted(inserted, recorder, out var seated))
+            {
+                return seated;
+            }
+
+            var stamp = CassetteStamp.Read(recorder);
+            if (stamp == null && RaidDeck.TryRestore(itemController, recorder, out var restored))
+            {
+                stamp = restored;
+            }
+
+            if (stamp == null && TryServerStamp(recorder, out var serverStamp))
+            {
+                stamp = serverStamp;
+            }
+
+            if (stamp == null)
+            {
+                return null;
+            }
+
+            UpgradeStampName(recorder, stamp);
+
+            var shadow = TapeFactory.CreateShadow(stamp);
+            if (shadow == null)
+            {
+                return null;
+            }
+
+            inserted[recorder] = shadow;
+            Diag.Always(
+                $"[Jukebox] recorder {Short(recorder)} seated carried tape {Short(stamp)} for the panel");
+            return shadow;
+        }
+        catch (Exception ex)
+        {
+            Diag.Once($"[Jukebox] panel seat failed: {ex.GetType().Name}: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The track the equipped recorder carries, for a recorder whose tape has no
+    /// inventory item in this raid. That is the restart case: the tape left the
+    /// profile together with the recorder's stamp, so the raid list has to offer
+    /// the carried tape itself, otherwise the player has nothing to press play
+    /// on. The stamp is refreshed from the deck hold and the server first, so a
+    /// rebuilt recorder is read correctly.
+    /// </summary>
+    internal static bool TryCarried(InventoryController itemController, out RecorderItem recorder, out string track)
+    {
+        recorder = null;
+        track = null;
+
+        try
+        {
+            var controller = itemController?.RecorderController;
+            if (controller == null
+                || !controller.TryFindEquippedRecorder(out recorder)
+                || recorder == null)
+            {
+                return false;
+            }
+
+            var stamp = CassetteStamp.Read(recorder);
+            if (stamp == null && RaidDeck.TryRestore(itemController, recorder, out var restored))
+            {
+                stamp = restored;
+            }
+
+            if (stamp == null && TryServerStamp(recorder, out var serverStamp))
+            {
+                stamp = serverStamp;
+            }
+
+            if (stamp == null)
+            {
+                return false;
+            }
+
+            UpgradeStampName(recorder, stamp);
+            track = stamp;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Diag.Once($"[Jukebox] carried tape read failed: {ex.GetType().Name}: {ex.Message}");
+            return false;
+        }
+    }
+
+    private static bool Inserted(
+        Il2CppSystem.Collections.Generic.Dictionary<RecorderItem, TapeItem> inserted,
+        RecorderItem recorder,
+        out TapeItem tape)
+    {
+        tape = null;
+        if (inserted == null || recorder == null)
+        {
+            return false;
+        }
+
+        try
+        {
+            return inserted.TryGetValue(recorder, out tape) && tape != null;
+        }
+        catch
+        {
+            return false;
         }
     }
 
@@ -830,7 +1011,7 @@ internal static class CassetteBay
         }
     }
 
-    private static string Short(RecorderItem recorder)
+    internal static string Short(RecorderItem recorder)
     {
         try
         {

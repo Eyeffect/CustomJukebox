@@ -23,9 +23,23 @@ namespace CustomJukebox.Client;
 internal static class RecorderPanelShowDecodeHook
 {
     [HarmonyPrefix]
-    private static void Prefix(RecorderPanel __instance, TapeItem tape, InventoryController inventoryController, bool enabled)
+    private static void Prefix(RecorderPanel __instance, ref TapeItem tape, InventoryController inventoryController, bool enabled)
     {
         RecorderStudyGuard.BeforeShow(__instance, tape);
+
+        // A raid panel is built from the recorder controller's inserted-tape
+        // map. If that map was missing when the handler was built, the panel
+        // opens with no active tape and every play control disabled; seat the
+        // stamped recorder before the panel reads the argument.
+        if (tape == null && inventoryController != null && RaidDeck.InRaid(inventoryController))
+        {
+            var seated = CassetteBay.SeatCarried(inventoryController);
+            if (seated != null)
+            {
+                tape = seated;
+            }
+        }
+
         DecodeRequest.Request(tape, true);
     }
 }

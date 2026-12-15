@@ -75,6 +75,8 @@ $clientRefs = @(
     "$bep\interop\ItemComponent.Types.dll",
     "$bep\interop\ItemTemplate.Types.dll",
     "$bep\interop\Comfort.dll",
+    "$bep\interop\Diz.Resources.dll",
+    "$bep\interop\DependencyManager.dll",
     "$bep\interop\Sirenix.Serialization.dll",
     "$bep\interop\Sirenix.Utilities.dll",
     "$bep\interop\UnityEngine.CoreModule.dll",

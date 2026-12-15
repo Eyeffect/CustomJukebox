@@ -67,6 +67,7 @@ internal static class PlayerSessionEndHook
         RaidDeck.NoteRaidEnding();
         CassetteBay.ForgetSessions();
         RecorderStudyGuard.Forget();
+        TapeModel.ForgetScene();
         TrackCache.ForgetScene();
     }
 }

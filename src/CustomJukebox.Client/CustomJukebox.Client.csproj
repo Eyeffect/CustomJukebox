@@ -40,6 +40,18 @@
       <HintPath>$(BepDir)\interop\Assembly-CSharp.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="Comfort">
+      <HintPath>$(BepDir)\interop\Comfort.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Diz.Resources">
+      <HintPath>$(BepDir)\interop\Diz.Resources.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="DependencyManager">
+      <HintPath>$(BepDir)\interop\DependencyManager.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="UnityEngine.CoreModule">
       <HintPath>$(BepDir)\interop\UnityEngine.CoreModule.dll</HintPath>
       <Private>false</Private>
