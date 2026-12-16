@@ -52,6 +52,12 @@ internal static class CassetteBay
     private static IntPtr _cacheOwner;
     private static List<Item> _cacheItems;
 
+    /// <summary>
+    /// The controller whose screen last drew recorder names. Kept so a server
+    /// answer that arrives after that draw can still fix the stamps.
+    /// </summary>
+    private static InventoryController _upgradeController;
+
     private sealed class Track
     {
         /// <summary>Vanilla had a loaded entry for this recorder in this session.</summary>
@@ -246,6 +252,64 @@ internal static class CassetteBay
     }
 
     /// <summary>
+    /// Seats a tape in a recorder ahead of the next pass, for a tape that was
+    /// dropped onto it. The item move and the stamp are left to the pass,
+    /// exactly as if the player had inserted the tape through the recorder
+    /// panel: the drop arrives from inside the inventory screen's drag code, and
+    /// taking the item out there would destroy the view that code is still
+    /// reading.
+    ///
+    /// The stand-in carries the dropped item's own id, so the pass finds that
+    /// item in the inventory and detaches it.
+    /// </summary>
+    internal static TapeItem Stage(
+        InventoryController itemController,
+        RecorderItem recorder,
+        string trackKey,
+        string tapeId)
+    {
+        try
+        {
+            var controller = itemController?.RecorderController;
+            if (controller == null || recorder == null || trackKey == null)
+            {
+                return null;
+            }
+
+            Register(controller);
+
+            var inserted = InsertedMap(controller);
+            if (inserted == null)
+            {
+                return null;
+            }
+
+            var shadow = TapeFactory.CreateShadow(trackKey, tapeId);
+            if (shadow == null)
+            {
+                return null;
+            }
+
+            var track = GetTrack(controller, recorder);
+            if (track != null)
+            {
+                track.SeenLoaded = true;
+            }
+
+            inserted[recorder] = shadow;
+
+            Diag.Always(
+                $"[Jukebox] recorder {Short(recorder)} staged dropped tape {Short(trackKey)}");
+            return shadow;
+        }
+        catch (Exception ex)
+        {
+            Diag.Once($"[Jukebox] tape stage failed: {ex.GetType().Name}: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
     /// The track the equipped recorder carries, for a recorder whose tape has no
     /// inventory item in this raid. That is the restart case: the tape left the
     /// profile together with the recorder's stamp, so the raid list has to offer
@@ -319,6 +383,8 @@ internal static class CassetteBay
             {
                 return;
             }
+
+            _upgradeController = itemController;
 
             foreach (var item in Collect(itemController))
             {
@@ -488,6 +554,7 @@ internal static class CassetteBay
 
         // The snapshot holds item wrappers from the scene that is going away.
         Invalidate();
+        _upgradeController = null;
 
         Diag.Always($"[Jukebox] released {dropped} recorder session(s) at the end of the raid");
     }
@@ -495,6 +562,23 @@ internal static class CassetteBay
     /// <summary>Per-frame pass, throttled.</summary>
     internal static void Tick()
     {
+        // The server's answer can land after the screen that needed it was
+        // drawn (a restart reloads the stamps from there). Fix the stamps on the
+        // pass after a fresh read instead of waiting for the answer inline.
+        if (_upgradeController != null && HeldTapeState.TakeFreshRead())
+        {
+            try
+            {
+                UpgradeStamps(_upgradeController);
+            }
+            catch (Exception ex)
+            {
+                // The screen may belong to a scene that is already gone.
+                _upgradeController = null;
+                Diag.Once($"[Jukebox] stamp repair after a server read failed: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
         if (Sessions.Count == 0)
         {
             return;
@@ -730,6 +814,23 @@ internal static class CassetteBay
 
         if (item == null)
         {
+            // The recorder carried a tape that was never taken out of the
+            // inventory (it came from the profile or from the previous raid).
+            // Building one here put a second copy of the same track in the stash
+            // on every eject, so an existing tape is left where it is and only
+            // the stamp is cleared.
+            var here = FindTapeByTrack(Collect(itemController), trackKey);
+            if (here != null)
+            {
+                CassetteStamp.Clear(recorder, trackKey, SafeId(here));
+                track.SeenLoaded = false;
+                RaidDeck.HandedBack(recorder);
+                Diag.Always(
+                    $"[Jukebox] recorder {Short(recorder)} freed {Short(trackKey)}; " +
+                    "the tape was never out of the inventory");
+                return true;
+            }
+
             item = TapeFactory.CreateTape(trackKey);
         }
 

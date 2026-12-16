@@ -63,7 +63,13 @@ Two halves that share one deterministic id scheme:
    source reader (16-bit PCM out) and is uploaded with `AudioClip.Create` +
    `SetData`. `UnityWebRequestMultimedia` is deliberately not used: its ICall
    (`DownloadHandlerAudioClip::Create_Injected`) is not registered in this
-   IL2CPP build and throws on every call.
+   IL2CPP build and throws on every call. The file is handed to the source
+   reader as a plain path, never as an escaped `file:///` URL: on a name that is
+   not ASCII the escaped form fails with `0x80070002` ("file not found") for a
+   file that is there, which is silence and no other symptom. If a name still
+   cannot be opened, the track is copied under a hex name to
+   `%TEMP%\customjukebox` and opened from there; the log names the route that
+   worked.
 3. Pins each clip with `HideFlags.DontUnloadUnusedAsset`. Without that, the
    asset sweep that runs when a raid loads destroys the clip, the recorder sees
    a zero-length tape, and playback silently fails.
@@ -140,6 +146,26 @@ player who loaded the tape, so the recorder behaves like gear: drop it, trade
 it, insure it, and the tape goes with it. If the recorder is lost, the tape is
 lost with it.
 
+### Dropping a tape on a recorder
+
+Dragging a tape and dropping it on a recorder plays that tape on it. The
+recorder has no slot for the game to place the tape in, so the drop is turned
+into the call the recorder panel's play button makes (`ItemUiContext.PlayTape`),
+and everything after it is the normal path: the deck pass takes the item out of
+the inventory and stamps the recorder, the raid deck holds the tape with the
+recorder, and the profile report carries the new state to the server.
+
+Two hooks watch for the combination, and the first one to recognise a mod tape over
+a recorder suppresses the vanilla placement, which could only fail. The item view
+being dropped onto reports the drop through `ProcessItem`; when a recorder with no
+slots is not offered as a drop target at all, the end of the drag looks up the
+item view under the cursor instead. The play itself is parked for 0.15 s instead
+of starting inside the drop: the game finishes the drag after the handler returns,
+and a playback started in the same frame was stopped again by that cleanup,
+handing the tape straight back to the inventory. Log lines start with
+`[Jukebox] drop <hook>:` (the hook is `target`, `source` or `cursor`) and are
+followed by the usual deck lines.
+
 ### The profile is written by the server, so the mod tells it
 
 The client moves items in its own copy of the inventory and the tag it writes on
@@ -206,6 +232,11 @@ the newest record, and `CassetteBay` and `RaidDeck` fall back to the same record
 when they find a recorder without a tag. `TryServerTrack` takes the newer of the
 server record and a pending local report, so a `free` the server has not
 acknowledged yet cannot be overridden by the older `hold` still in its list.
+
+Nothing on the game's main thread waits for that answer. `TryServerTrack` returns
+what it has, which is nothing before the first read lands, and `CassetteBay`
+repairs the stamps on the pass after a fresh read arrives instead of holding the
+inventory screen open for it.
 
 Like the report reply, the list reply is a plain string, and the listener
 compresses `/singleplayer` replies with zlib but sends no `Content-Encoding`
@@ -425,17 +456,53 @@ Mod: com.eye.customjukebox added item: <id> to database
 [CustomJukebox] 2 tape(s) added to Ragman's assort
 ```
 
-Client log (`BepInEx/LogOutput.log`):
+Client log (`BepInEx/plugins/CustomJukebox/jukebox-client.log`):
 
 ```
-[Jukebox] loaded, tracks folder: ...
-[Jukebox] tape state route: https://127.0.0.1:6969/singleplayer/customjukebox/tape-state
-[Jukebox] tape state read from the server: 1 recorder(s)
-[Jukebox] indexed 2 track(s), 1 named from tags, in ...
-[Jukebox] heartbeat: main thread in 'idle'
-[Jukebox] decoding kino-gruppa-krovi.mp3 -> jbx_<id> (playback)
-[Jukebox] ready: kino-gruppa-krovi.mp3 -> jbx_<id> (286.7s, 44100 Hz, 2 ch)
+==== 2026-12-16 12:31:04 custom jukebox 1.2.7-play1 ====
+12:31:14.402 INFO [Jukebox] 1.2.7-play1: drop hooks ItemView.OnEndDrag + ItemView.ProcessItem, play hook ItemUiContext.PlayTape
+[Info   :Custom Jukebox] [Jukebox] loaded, tracks folder: ...
+[Info   :Custom Jukebox] [Jukebox] tape state route: https://127.0.0.1:6969/singleplayer/customjukebox/tape-state
+[Info   :Custom Jukebox] [Jukebox] tape state read from the server: 1 recorder(s)
+[Info   :Custom Jukebox] [Jukebox] indexed 2 track(s), 1 named from tags, in ...
+[Info   :Custom Jukebox] [Jukebox] heartbeat: main thread in 'idle'
+[Info   :Custom Jukebox] [Jukebox] decoding kino-gruppa-krovi.mp3 -> jbx_<id> (playback)
+[Info   :Custom Jukebox] [Jukebox] ready: kino-gruppa-krovi.mp3 -> jbx_<id> (286.7s, 44100 Hz, 2 ch)
 ```
+
+Every line the mod writes also goes into this file, appended across launches and
+flushed one line at a time, with a timestamp and the build that wrote it. BepInEx
+keeps one `LogOutput.log` per install and rewrites it, so a test whose result
+matters has to be read here: the second line names the build, and that is what
+tells a fresh build apart from one the game loaded before the copy.
+
+A drag of a tape is logged whether or not the mod acts on it:
+
+```
+[Jukebox] drag end: tape 266de5 over RecorderItem/6526909b539ee574cb624991
+[Jukebox] drop source: tape 266de5 onto recorder 6b0f9b, playing after the drop
+[Jukebox] ItemUiContext.PlayTape tape=266de5 mod=True recorder=6b0f9b
+[Jukebox] drop source: playing 266de5 on recorder 6b0f9b
+```
+
+`drag end: ... over <no target>` means the item under the cursor was not offered
+to the drag at all; `no recorder in ...` means the target was some other item;
+`got a plain item ...` means a recorder was hit but the dropped item is not one of
+this mod's tapes. Each of those is a different fault, and none of them used to be
+visible in the log.
+
+In a raid the play call only inserts the tape; the game starts the audio from
+`PlayerRecorderController` a few seconds later, and it asks
+`AudioTapesCollection.GetAudioClip` for the clip exactly once. A tape whose clip
+is still decoding at that moment is silently not played, which is why the first
+drop after a game restart was mute: nothing had asked for that clip yet. The play
+entry points now queue the decode as soon as a tape is asked for, and the clip
+lookup decodes on the spot as the last resort, so the clip is there when the
+recorder starts the tape. A raid recorder also starts a tape through
+`PlayerInventoryController.PlayTapeAudio` without going through `PlayTape` (its
+own button replays the tape it holds, and a finished tape hands over to the next
+one); that entry point counts as a play as well, so the deck takes the tape and
+the recorder is never heard playing a tape that is still lying in the inventory.
 
 `heartbeat` is written every 20 seconds from a thread of its own, and it names
 the per-frame step the main thread is in (`idle`, `poll`, `study`, `bay`,

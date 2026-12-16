@@ -81,6 +81,7 @@ $clientRefs = @(
     "$bep\interop\Sirenix.Utilities.dll",
     "$bep\interop\UnityEngine.CoreModule.dll",
     "$bep\interop\UnityEngine.AudioModule.dll",
+    "$bep\interop\UnityEngine.UI.dll",
     "$bep\interop\UnityEngine.UnityWebRequestModule.dll",
     "$bep\interop\UnityEngine.UnityWebRequestAudioModule.dll"
 )

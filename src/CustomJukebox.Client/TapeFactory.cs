@@ -71,7 +71,15 @@ internal static class TapeFactory
     }
 
     /// <summary>Builds the recorder's stand-in tape for a track key.</summary>
-    internal static TapeItem CreateShadow(string trackKey)
+    internal static TapeItem CreateShadow(string trackKey) =>
+        CreateShadow(trackKey, MongoID.Generate().ToString());
+
+    /// <summary>
+    /// Builds the stand-in tape for a track key under a given item id. A tape
+    /// dropped onto a recorder keeps its own id, so the deck pass that takes the
+    /// real item out of the inventory finds it by the id the stand-in reports.
+    /// </summary>
+    internal static TapeItem CreateShadow(string trackKey, string id)
     {
         try
         {
@@ -85,7 +93,7 @@ internal static class TapeFactory
             var tape = ShadowTape.Build(
                 template,
                 SharedIds.TapePrefix + trackKey,
-                MongoID.Generate().ToString());
+                string.IsNullOrEmpty(id) ? MongoID.Generate().ToString() : id);
 
             // The hands animation builds the tape's world model from its
             // template, and a raid does not have that bundle unless something

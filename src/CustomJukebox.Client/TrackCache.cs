@@ -312,7 +312,7 @@ internal static class TrackCache
             Queue.Add(load);
         }
 
-        Log?.LogInfo($"[Jukebox] decoding {load.File} -> {tapeId}{(urgent ? " (playback)" : string.Empty)}");
+        Diag.Always($"[Jukebox] decoding {load.File} -> {tapeId}{(urgent ? " (playback)" : string.Empty)}");
     }
 
     private static void Promote(string tapeId)
@@ -379,6 +379,7 @@ internal static class TrackCache
         {
             var error = pending.Job.Exception?.GetBaseException().Message;
             Log?.LogError($"[Jukebox] failed to decode {pending.File}: {error}");
+            Diag.Warn($"[Jukebox] failed to decode {pending.File}: {error}");
             return;
         }
 
@@ -386,6 +387,7 @@ internal static class TrackCache
         if (decoded == null || decoded.Error != null || decoded.Samples == null || decoded.Samples.Length == 0)
         {
             Log?.LogError($"[Jukebox] failed to decode {pending.File}: {decoded?.Error ?? "no samples"}");
+            Diag.Warn($"[Jukebox] failed to decode {pending.File}: {decoded?.Error ?? "no samples"}");
             return;
         }
 
@@ -442,7 +444,7 @@ internal static class TrackCache
             Touch(pending.Key);
             RegisterAllWithGame(null);
 
-            Log?.LogInfo(
+            Diag.Always(
                 $"[Jukebox] ready: {pending.File} -> {pending.Key} " +
                 $"({clip.length:F1}s, {decoded.SampleRate} Hz, {channels} ch)");
 
@@ -516,6 +518,7 @@ internal static class TrackCache
                     Queue.Insert(0, load);
                     Pending.Add(tapeId);
                     Log?.LogWarning($"[Jukebox] {tapeId} is still decoding, try again in a moment");
+                    Diag.Always($"[Jukebox] {CassetteBay.Short(tapeId)} is still decoding, try again in a moment");
                     return false;
                 }
             }
@@ -544,6 +547,8 @@ internal static class TrackCache
 
             var elapsed = (int)((UnityEngine.Time.realtimeSinceStartup - started) * 1000f);
             Log?.LogInfo(
+                $"[Jukebox] decoded {load.File} on demand for {reason} in {elapsed} ms");
+            Diag.Always(
                 $"[Jukebox] decoded {load.File} on demand for {reason} in {elapsed} ms");
             return true;
         }

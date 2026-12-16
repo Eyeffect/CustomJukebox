@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace CustomJukebox.Client;
 
-[BepInPlugin("com.eye.customjukebox", "Custom Jukebox", "1.2.6")]
+[BepInPlugin("com.eye.customjukebox", "Custom Jukebox", "1.2.7")]
 public class JukeboxPlugin : BasePlugin
 {
     internal static ConfigEntry<bool> PlayFallback;
@@ -65,7 +65,11 @@ public class JukeboxPlugin : BasePlugin
             typeof(TapeLocalizedValuePatch),
             typeof(RaidInventoryAudioDiag),
             typeof(RecorderHandsTapeObjectHook),
-            typeof(StudyProgressGuardPatch)
+            typeof(StudyProgressGuardPatch),
+            typeof(RecorderDropTargetPatch),
+            typeof(RecorderDropSourcePatch),
+            typeof(RecorderUiPlayDiag),
+            typeof(RecorderStopOperationDiag)
         })
         {
             try
@@ -79,6 +83,12 @@ public class JukeboxPlugin : BasePlugin
         }
 
         Log.LogInfo($"[Jukebox] loaded, tracks folder: {TrackCache.TracksFolder}");
+
+        // The log BepInEx keeps is rewritten across launches, so the build marker
+        // goes to the mod's own log as well: it says which build answered a test.
+        Diag.Always(
+            $"[Jukebox] {Diag.Build}: drop hooks ItemView.OnEndDrag + ItemView.ProcessItem, " +
+            "play hook ItemUiContext.PlayTape");
     }
 }
 
@@ -103,6 +113,9 @@ public class JukeboxBehaviour : MonoBehaviour
 
         Diag.Stage = "study";
         RecorderStudyGuard.Tick();
+
+        Diag.Stage = "drop";
+        RecorderDrop.Tick();
 
         Diag.Stage = "bay";
         CassetteBay.Tick();

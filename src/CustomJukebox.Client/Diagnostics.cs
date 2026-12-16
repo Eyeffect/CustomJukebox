@@ -13,6 +13,25 @@ namespace CustomJukebox.Client;
 internal static class Diag
 {
     /// <summary>
+    /// Names this build in the log. BepInEx keeps one log file per install and
+    /// rewrites it on some launches, so a test can end up looking as if the mod
+    /// never ran; this line says which build wrote the rest of the file.
+    /// </summary>
+    internal const string Build = "1.2.7-play2";
+
+    /// <summary>
+    /// A log of our own, appended across launches. BepInEx rewrites its log when
+    /// the game starts, which loses the session that was just played and made a
+    /// drop report impossible to confirm after the fact.
+    /// </summary>
+    private const long MaxLogBytes = 4L * 1024L * 1024L;
+
+    private static readonly object LogGate = new();
+
+    private static System.IO.StreamWriter _log;
+    private static bool _logOpened;
+
+    /// <summary>
     /// Messages already written. This is filled from the main thread, from the
     /// watchdog and from the tape-state reporter at the same time, so it has to
     /// be thread safe: a plain HashSet written by two threads at once can
@@ -54,13 +73,121 @@ internal static class Diag
 
         if (Seen.TryAdd(message, 0))
         {
-            TrackCache.Log?.LogInfo(message);
+            Write("INFO", message);
         }
     }
 
-    internal static void Always(string message) => TrackCache.Log?.LogInfo(message);
+    internal static void Always(string message) => Write("INFO", message);
 
-    internal static void Warn(string message) => TrackCache.Log?.LogWarning(message);
+    internal static void Warn(string message) => Write("WARN", message);
+
+    private static float _dragTime = -1000f;
+
+    /// <summary>
+    /// A drag endpoint on a mod tape. The player moves tapes around the stash
+    /// all the time, so this is throttled to one line a second; what it is for
+    /// is telling "no drop ever reached the mod" apart from "the drop was seen
+    /// and refused", which the old log could not.
+    /// </summary>
+    internal static void Drag(string message)
+    {
+        var now = UnityEngine.Time.unscaledTime;
+        if (now - _dragTime < 1f)
+        {
+            return;
+        }
+
+        _dragTime = now;
+        Write("INFO", message);
+    }
+
+    private static void Write(string level, string message)
+    {
+        if (string.IsNullOrEmpty(message))
+        {
+            return;
+        }
+
+        try
+        {
+            if (string.Equals(level, "WARN", StringComparison.Ordinal))
+            {
+                TrackCache.Log?.LogWarning(message);
+            }
+            else
+            {
+                TrackCache.Log?.LogInfo(message);
+            }
+        }
+        catch
+        {
+            // BepInEx closing its log must not stop the mod.
+        }
+
+        WriteFile(level, message);
+    }
+
+    /// <summary>Appends one line to the mod's own log and flushes it at once.</summary>
+    private static void WriteFile(string level, string message)
+    {
+        try
+        {
+            lock (LogGate)
+            {
+                var writer = Log();
+                if (writer == null)
+                {
+                    return;
+                }
+
+                writer.WriteLine($"{DateTime.Now:HH:mm:ss.fff} {level,-4} {message}");
+            }
+        }
+        catch
+        {
+            // A failed log write must never reach the caller.
+        }
+    }
+
+    private static System.IO.StreamWriter Log()
+    {
+        if (_logOpened)
+        {
+            return _log;
+        }
+
+        _logOpened = true;
+
+        try
+        {
+            var folder = System.IO.Path.Combine(BepInEx.Paths.PluginPath, "CustomJukebox");
+            System.IO.Directory.CreateDirectory(folder);
+
+            var path = System.IO.Path.Combine(folder, "jukebox-client.log");
+            var file = new System.IO.FileInfo(path);
+            if (file.Exists && file.Length > MaxLogBytes)
+            {
+                var previous = System.IO.Path.Combine(folder, "jukebox-client.previous.log");
+                System.IO.File.Delete(previous);
+                System.IO.File.Move(path, previous);
+            }
+
+            var stream = new System.IO.FileStream(
+                path,
+                System.IO.FileMode.Append,
+                System.IO.FileAccess.Write,
+                System.IO.FileShare.ReadWrite);
+
+            _log = new System.IO.StreamWriter(stream) { AutoFlush = true };
+            _log.WriteLine($"==== {DateTime.Now:yyyy-MM-dd HH:mm:ss} custom jukebox {Build} ====");
+            return _log;
+        }
+        catch
+        {
+            _log = null;
+            return null;
+        }
+    }
 }
 
 /// <summary>

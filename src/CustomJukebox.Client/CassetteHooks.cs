@@ -129,6 +129,15 @@ internal static class RaidPlayTapeHook
         try
         {
             RaidDeck.SetPlaying(__instance, tape, recorder);
+
+            // The game inserts the tape and starts the audio several seconds
+            // later. The clip has to be decoded by then: the recorder resolves
+            // it once, so a tape that is still decoding at that moment is
+            // silently not played. The first drop of a session was silent
+            // exactly this way, because nothing had asked for the clip before
+            // the recorder did.
+            TrackCache.RequestDecode(tape?.TapeId, true);
+            TrackCache.NotePlaying(tape?.TapeId);
         }
         catch (Exception ex)
         {

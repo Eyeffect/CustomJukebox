@@ -544,6 +544,25 @@ internal static class RaidDeck
 
         if (item == null && !string.IsNullOrEmpty(trackKey))
         {
+            // A tape the recorder already carried - it came from the profile or
+            // out of the previous raid - was never taken out of the inventory.
+            // Building a tape for it put one more copy in the stash on every
+            // stop: four of the same track after a few plays. When the tape is
+            // already there it is the one this recorder holds; the stamp is all
+            // that has to go.
+            var here = CassetteBay.FindTapeByTrack(CassetteBay.Collect(owner), trackKey);
+            if (here != null)
+            {
+                CassetteStamp.Clear(recorder, trackKey, SafeId(here));
+                Unseat(owner, recorder);
+                hold.PreviousTrack = null;
+
+                Diag.Always(
+                    $"[Jukebox] recorder {CassetteBay.Short(hold.RecorderId)} freed " +
+                    $"{CassetteBay.Short(trackKey)}; the tape was never out of the inventory");
+                return true;
+            }
+
             item = TapeFactory.CreateTape(trackKey);
         }
 

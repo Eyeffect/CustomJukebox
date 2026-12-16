@@ -206,11 +206,7 @@ internal static class NativeAudio
 
             try
             {
-                hr = MFCreateSourceReaderFromURL(new Uri(path).AbsoluteUri, null, out reader);
-                if (hr < 0)
-                {
-                    throw new Exception($"MFCreateSourceReaderFromURL failed 0x{hr:X8}");
-                }
+                reader = Open(path);
 
                 reader.SetStreamSelection(AllStreams, false);
                 reader.SetStreamSelection(FirstAudioStream, true);
@@ -355,6 +351,102 @@ internal static class NativeAudio
             {
                 Release(reader);
                 MFShutdown();
+            }
+        }
+
+        /// <summary>
+        /// Builds the source reader for a file. A plain path is tried first: it
+        /// is what the Media Foundation file scheme resolves without escaping,
+        /// and the escaped form is what failed on a track whose name is not
+        /// ASCII (0x80070002, file not found, for a file that is right there).
+        /// The copy is the last resort, for a name the URL layer still cannot
+        /// resolve; it is reused across sessions under the temp folder.
+        /// </summary>
+        private static IMFSourceReader Open(string path)
+        {
+            IMFSourceReader reader = null;
+
+            var hr = MFCreateSourceReaderFromURL(path, null, out reader);
+            if (hr >= 0 && reader != null)
+            {
+                return reader;
+            }
+
+            Release(reader);
+            reader = null;
+
+            string uri = null;
+            try
+            {
+                uri = new Uri(path).AbsoluteUri;
+            }
+            catch
+            {
+                uri = null;
+            }
+
+            if (uri != null)
+            {
+                var byUri = MFCreateSourceReaderFromURL(uri, null, out reader);
+                if (byUri >= 0 && reader != null)
+                {
+                    Diag.Once($"[Jukebox] opened {Path.GetFileName(path)} through its escaped URL");
+                    return reader;
+                }
+
+                Release(reader);
+                reader = null;
+                hr = byUri;
+            }
+
+            var copy = AsciiCopy(path);
+            if (copy != null)
+            {
+                var byCopy = MFCreateSourceReaderFromURL(copy, null, out reader);
+                if (byCopy >= 0 && reader != null)
+                {
+                    Diag.Once(
+                        $"[Jukebox] opened {Path.GetFileName(path)} from an ASCII copy: {copy}");
+                    return reader;
+                }
+
+                Release(reader);
+                reader = null;
+                hr = byCopy;
+            }
+
+            throw new Exception($"MFCreateSourceReaderFromURL failed 0x{hr:X8} for '{path}'");
+        }
+
+        /// <summary>
+        /// Copies the track under a hex name when its own path is not plain
+        /// ASCII. Null when the copy could not be made, so the caller reports the
+        /// original failure instead of a second one.
+        /// </summary>
+        private static string AsciiCopy(string path)
+        {
+            try
+            {
+                var copy = Path.Combine(
+                    Path.Combine(Path.GetTempPath(), "customjukebox"),
+                    Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                        System.Text.Encoding.UTF8.GetBytes(path))).Substring(0, 16).ToLowerInvariant()
+                    + Path.GetExtension(path));
+
+                var source = new FileInfo(path);
+                var target = new FileInfo(copy);
+
+                if (!target.Exists || target.Length != source.Length)
+                {
+                    Directory.CreateDirectory(target.DirectoryName);
+                    source.CopyTo(copy, true);
+                }
+
+                return copy;
+            }
+            catch
+            {
+                return null;
             }
         }
 

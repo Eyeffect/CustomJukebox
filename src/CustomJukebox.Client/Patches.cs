@@ -49,7 +49,24 @@ internal static class AudioTapesCollectionPatch
             return false;
         }
 
-        TrackCache.Log?.LogWarning($"[Jukebox] {clipName} requested before it finished decoding");
+        // The recorder asks for a tape's clip exactly once, when it starts the
+        // tape, and plays nothing when the answer is null. A tape that is still
+        // decoding at that moment therefore has to be decoded here, on the
+        // spot: it is the last chance, and waiting a moment beats a silent
+        // recorder. The play hooks normally get the decode started early enough
+        // for this never to run.
+        if (TrackCache.DecodeNow(clipName, "the recorder"))
+        {
+            if (TrackCache.TryGet(clipName, out clip) && clip != null)
+            {
+                Diag.Always(
+                    $"[Jukebox] decoded {clipName} for the recorder ({clip.length:F1}s)");
+                __result = clip;
+                return false;
+            }
+        }
+
+        Diag.Once($"[Jukebox] {clipName} is still decoding; the recorder gets no clip and stays silent");
         return true;
     }
 }

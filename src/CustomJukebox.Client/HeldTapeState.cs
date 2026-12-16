@@ -47,14 +47,6 @@ internal static class HeldTapeState
     /// <summary>Reports the server has not acknowledged yet, replayed on the next start.</summary>
     internal const string JournalFile = "held-tapes-outbox.txt";
 
-    /// <summary>How long a state change waits for its report. A local post is a few milliseconds.</summary>
-    private const int AckTimeoutMs = 250;
-
-    /// <summary>How long a missing list is waited for before a UI pass gives up on it.</summary>
-    private const int FirstReadTimeoutMs = 1500;
-
-    private const int JournalAttempts = 5;
-
     private sealed class Entry
     {
         public string RecorderId;
@@ -75,11 +67,14 @@ internal static class HeldTapeState
 
     private static readonly object Gate = new();
 
-    private static readonly AutoResetEvent Wake = new(false);
-    private static readonly ManualResetEventSlim Settled = new(false);
+    /// <summary>
+    /// Serializes journal writes without holding <see cref="Gate"/>. The journal
+    /// sits in the game folder, where a sharing violation is possible; that must
+    /// never stall the pass that asked for it or the sender working beside it.
+    /// </summary>
+    private static readonly object JournalGate = new();
 
-    /// <summary>Released by the first read attempt, so a UI pass waits only once.</summary>
-    private static readonly ManualResetEventSlim FirstRead = new(false);
+    private static readonly AutoResetEvent Wake = new(false);
 
     private static HttpClient _http;
     private static Thread _sender;
@@ -91,6 +86,7 @@ internal static class HeldTapeState
     private static bool _started;
     private static volatile bool _needsRefresh;
     private static bool _readOnce;
+    private static volatile bool _freshRead;
     private static long _seq;
     private static long _lastFailure;
 
@@ -104,6 +100,22 @@ internal static class HeldTapeState
 
     /// <summary>Starts the reporter and retries whatever the journal still holds.</summary>
     internal static void Tick() => EnsureStarted();
+
+    /// <summary>
+    /// True once after the server answered a read, then cleared. The main thread
+    /// uses it to repair the stamps it drew from a state it had before the
+    /// answer arrived, instead of waiting for that answer inside a UI call.
+    /// </summary>
+    internal static bool TakeFreshRead()
+    {
+        if (!_freshRead)
+        {
+            return false;
+        }
+
+        _freshRead = false;
+        return true;
+    }
 
     /// <summary>
     /// The tape the server says a recorder carries, for a recorder whose item
@@ -122,13 +134,14 @@ internal static class HeldTapeState
             return false;
         }
 
-        // The first inventory pass after a restart is exactly when this is
-        // needed. Wait briefly for the read the reporter already started;
-        // every later call uses the cache.
+        // This runs on the game's UI thread (the inventory screen asks for a
+        // stamp before it draws names), so it never waits for the network: the
+        // reporter starts here and the answer is taken by the next pass. A
+        // screen opened before the read lands is repaired by TakeFreshRead.
         if (!_readOnce)
         {
             EnsureStarted();
-            FirstRead.Wait(FirstReadTimeoutMs);
+            return false;
         }
 
         try
@@ -236,22 +249,21 @@ internal static class HeldTapeState
 
                 Entries[id] = entry;
                 Pending[id] = entry;
-
-                // Durable before it is claimed: a report that never leaves this
-                // process is still in the journal for the next run.
-                WriteJournal();
             }
+
+            // Durable before it is claimed: a report that never leaves this
+            // process is still in the journal for the next run. The write sits
+            // outside the gate so a file failure cannot hold the state lock.
+            WriteJournal();
 
             Diag.Always(
                 $"[Jukebox] tape state queued: {CassetteBay.Short(entry.RecorderId)} " +
                 $"{(held ? HeldState : FreeState)} {entry.TrackKey} {entry.TapeItemId}");
 
-            // The profile save follows a raid end by seconds, not immediately,
-            // but waiting for the answer keeps the report ordered with the tape
-            // move that caused it. The sender gives up quickly on its own.
-            Settled.Reset();
+            // Nothing waits for the answer. The sequence number makes a report
+            // idempotent and out-of-order replays harmless, so the sender is
+            // left to take it on its own thread.
             Wake.Set();
-            Settled.Wait(AckTimeoutMs);
         }
         catch (Exception ex)
         {
@@ -377,6 +389,10 @@ internal static class HeldTapeState
 
             _needsRefresh = false;
 
+            // The main thread may have drawn a recorder before this answer
+            // arrived; it takes this on its next tick and fixes the stamp.
+            _freshRead = true;
+
             if (changed || lines.Count > 0)
             {
                 Diag.Always($"[Jukebox] tape state read from the server: {lines.Count} recorder(s)");
@@ -394,7 +410,6 @@ internal static class HeldTapeState
         finally
         {
             _readOnce = true;
-            FirstRead.Set();
         }
     }
 
@@ -451,7 +466,6 @@ internal static class HeldTapeState
         {
             if (Pending.Count == 0)
             {
-                Settled.Set();
                 return;
             }
 
@@ -480,10 +494,7 @@ internal static class HeldTapeState
             }
         }
 
-        lock (Gate)
-        {
-            WriteJournal();
-        }
+        WriteJournal();
 
         if (sent > 0)
         {
@@ -494,8 +505,6 @@ internal static class HeldTapeState
         {
             NoteFailure();
         }
-
-        Settled.Set();
     }
 
     private static bool Post(Entry entry)
@@ -747,7 +756,13 @@ internal static class HeldTapeState
         return _journal;
     }
 
-    /// <summary>Rewrites the journal with what is still unsent. Caller holds the gate.</summary>
+    /// <summary>
+    /// Rewrites the journal with what is still unsent. Takes the state gate only
+    /// long enough to copy the pending reports, then does the file work under
+    /// <see cref="JournalGate"/>: a slow disk or a locked file must not hold the
+    /// state lock, and a failed write is not retried here because this is
+    /// usually the main thread.
+    /// </summary>
     private static void WriteJournal()
     {
         var path = JournalPath();
@@ -756,47 +771,63 @@ internal static class HeldTapeState
             return;
         }
 
-        try
+        List<Entry> pending;
+
+        lock (Gate)
         {
-            if (Pending.Count == 0)
+            pending = Pending.Values.ToList();
+        }
+
+        lock (JournalGate)
+        {
+            try
             {
-                if (File.Exists(path))
+                if (pending.Count == 0)
                 {
-                    File.Delete(path);
+                    if (File.Exists(path))
+                    {
+                        File.Delete(path);
+                    }
+
+                    return;
                 }
 
-                return;
-            }
+                var text = new StringBuilder();
+                text.Append("# custom jukebox: tape state waiting to be reported to the server\n");
 
-            var text = new StringBuilder();
-            text.Append("# custom jukebox: tape state waiting to be reported to the server\n");
+                foreach (var entry in pending.OrderBy(pair => pair.RecorderId, StringComparer.OrdinalIgnoreCase))
+                {
+                    text.Append(Line(entry)).Append('\n');
+                }
 
-            foreach (var entry in Pending.Values.OrderBy(pair => pair.RecorderId, StringComparer.OrdinalIgnoreCase))
-            {
-                text.Append(Line(entry)).Append('\n');
-            }
+                var temp = path + ".tmp";
+                File.WriteAllText(temp, text.ToString(), new UTF8Encoding(false));
 
-            var temp = path + ".tmp";
-            File.WriteAllText(temp, text.ToString(), new UTF8Encoding(false));
-
-            for (var attempt = 0; attempt < JournalAttempts; attempt++)
-            {
                 try
                 {
                     File.Move(temp, path, true);
-                    return;
                 }
                 catch (IOException)
                 {
-                    Thread.Sleep(5);
+                    // Something else holds the file. The report is still in
+                    // memory and the sender rewrites the journal after its next
+                    // pass, so there is nothing to gain from waiting here.
+                    try
+                    {
+                        File.Delete(temp);
+                    }
+                    catch
+                    {
+                        // The next write overwrites it.
+                    }
+
+                    Diag.Once($"[Jukebox] tape state journal is locked: {path}");
                 }
             }
-
-            Diag.Once($"[Jukebox] tape state journal is locked: {path}");
-        }
-        catch (Exception ex)
-        {
-            Diag.Once($"[Jukebox] tape state journal write failed: {ex.GetType().Name}: {ex.Message}");
+            catch (Exception ex)
+            {
+                Diag.Once($"[Jukebox] tape state journal write failed: {ex.GetType().Name}: {ex.Message}");
+            }
         }
     }
 
