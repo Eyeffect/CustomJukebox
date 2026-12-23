@@ -511,6 +511,13 @@ public class JukeboxLoader : IOnLoad
         "5c127c4486f7745625356c13", // item_container_mag
         // Armor plate
         "67600929bd0a0549d70993f6", // item_container_plates
+        // Dogtags
+        "5c093e3486f77430cb02e593", // item_container_dogtag
+        "6937ecc3dbdccab44605fcf0", // item_container_dogtag_twitch
+        // Cardholder
+        "619cbf9e0a7c3a1a2731940a", // item_container_keycard
+        // Stim / medical kit bag
+        "5909d4c186f7746ad34e805a", // lc_bag_medkit
     };
 
     /// <summary>True when the container is one of the item-specific types that keep their filter.</summary>
