@@ -88,6 +88,15 @@ internal static class PlayTapeDiagnostics
             return;
         }
 
+        try
+        {
+            RecorderPause.OnAudioStarted(__instance, tape);
+        }
+        catch (Exception ex)
+        {
+            Diag.Once($"[Jukebox] pause start hook failed: {ex.GetType().Name}: {ex.Message}");
+        }
+
         AudioSource source = null;
         try
         {

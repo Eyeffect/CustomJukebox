@@ -64,6 +64,7 @@ internal static class PlayerSessionEndHook
     /// </summary>
     internal static void ForgetScene()
     {
+        RecorderPause.Clear("raid end");
         RaidDeck.NoteRaidEnding();
         CassetteBay.ForgetSessions();
         RecorderStudyGuard.Forget();
@@ -128,6 +129,11 @@ internal static class RaidPlayTapeHook
     {
         try
         {
+            if (RaidDeck.InRaid(__instance))
+            {
+                RecorderPause.OnPlayTapeSignal(__instance, tape, recorder);
+            }
+
             RaidDeck.SetPlaying(__instance, tape, recorder);
 
             // The game inserts the tape and starts the audio several seconds

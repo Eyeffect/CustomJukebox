@@ -60,6 +60,10 @@
       <HintPath>$(BepDir)\interop\UnityEngine.AudioModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="Unity.TextMeshPro">
+      <HintPath>$(BepDir)\interop\Unity.TextMeshPro.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="UnityEngine.UnityWebRequestModule">
       <HintPath>$(BepDir)\interop\UnityEngine.UnityWebRequestModule.dll</HintPath>
       <Private>false</Private>

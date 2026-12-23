@@ -2,7 +2,6 @@ using System;
 
 using EFT;
 using EFT.InventoryLogic;
-using EFT.UI;
 using EFT.UI.DragAndDrop;
 
 using HarmonyLib;
@@ -149,44 +148,48 @@ internal static class RecorderDropSourcePatch
 }
 
 /// <summary>
-/// The recorder's stop path. A play that the game tears down a moment later
-/// looks exactly like a play that never started, so the stop is logged while the
-/// drop feature is being brought up. Throttled: a stop happens on every eject.
+/// The recorder's stop path. Every stop of the local player's recorder passes
+/// through here: a stop the player asked for, a play aborted before its audio
+/// started, a natural end, or one nobody asked for (death, teardown). The pause
+/// state classifies it before the game tears the recorder down, and the postfix
+/// closes the involuntary-stop window the prefix opened. Stops arriving on any
+/// other player's recorder (bot deaths) are left entirely alone.
 /// </summary>
 [HarmonyPatch(typeof(EFT.PlayerRecorderController), "StopOperation")]
-internal static class RecorderStopOperationDiag
+internal static class RecorderStopOperationHook
 {
     [HarmonyPrefix]
-    private static void Prefix() => Diag.Drag("[Jukebox] PlayerRecorderController.StopOperation");
-}
-
-/// <summary>
-/// The recorder panel's own play entry point, the one the drop calls as well.
-/// A panel play and a dropped tape reach the mod by different routes, so a
-/// silent recorder has to be attributed to one of them.
-/// </summary>
-[HarmonyPatch(typeof(ItemUiContext), nameof(ItemUiContext.PlayTape))]
-internal static class RecorderUiPlayDiag{
-    [HarmonyPrefix]
-    private static void Prefix(ItemUiContext __instance, object[] __args)
+    private static bool Prefix(EFT.PlayerRecorderController __instance, out bool __state)
     {
+        __state = false;
         try
         {
-            var tape = __args != null && __args.Length > 0 ? __args[0] as TapeItem : null;
-            var recorder = __args != null && __args.Length > 1 ? __args[1] as RecorderItem : null;
-            if (tape == null)
+            if (!RecorderPause.IsLocalRecorder(__instance))
             {
-                return;
+                if (RecorderPause.HasTape)
+                {
+                    Diag.Once("[Jukebox] stop operation ignored: not the local player's recorder");
+                }
+
+                return true;
             }
 
-            var mod = ModTape.TapeId(tape);
-            Diag.Always(
-                $"[Jukebox] ItemUiContext.PlayTape tape={CassetteBay.Short(mod ?? tape.TapeId)} " +
-                $"mod={(mod != null)} recorder={CassetteBay.Short(recorder)}");
+            __state = RecorderPause.OnStopOperation("PlayerRecorderController.StopOperation");
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] play diag failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[Jukebox] stop operation hook failed: {ex.GetType().Name}: {ex.Message}");
+        }
+
+        return true;
+    }
+
+    [HarmonyPostfix]
+    private static void Postfix(bool __state)
+    {
+        if (__state)
+        {
+            RecorderPause.EndStopOperation();
         }
     }
 }

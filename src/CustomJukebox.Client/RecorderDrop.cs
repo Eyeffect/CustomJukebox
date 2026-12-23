@@ -95,6 +95,19 @@ internal static class RecorderDrop
                 return false;
             }
 
+            // Dragging a tape onto a recorder only plays in a raid. Outside one the
+            // recorder belongs to the stash/hideout, where the tape goes in through
+            // the recorder panel and the deck, so the drop is swallowed instead of
+            // starting the raid path. The drop is still claimed, so the game does not
+            // try to place the tape in a recorder that has no slot for it.
+            if (!RaidDeck.InRaid(itemController.TryCast<InventoryController>()))
+            {
+                Diag.Always(
+                    $"[Jukebox] drop {origin}: tape {CassetteBay.Short(track)} onto recorder " +
+                    $"{CassetteBay.Short(recorder)} ignored, not in a raid");
+                return true;
+            }
+
             var recorderId = CassetteBay.SafeId(recorder);
             var tapeId = CassetteBay.SafeId(tape);
             var key = recorderId + "|" + tapeId;
@@ -184,10 +197,9 @@ internal static class RecorderDrop
         // that moment plays nothing. The first drop used to be silent for this.
         TrackCache.RequestDecode(shadow.TapeId, true);
 
-        // Outside a raid the deck keeps the tape; the pass that follows takes the
-        // dropped item out of the inventory, the same way a panel insert does.
-        // A raid is driven by the play itself: the raid deck holds the tape and
-        // stamps the recorder.
+        // The raid deck holds the tape and stamps the recorder from the play
+        // itself. Staging is only the stash-deck fallback, for the unlikely case
+        // of the raid ending during the settle delay.
         if (!(inventory is EFT.Player.PlayerOwnerInventoryController)
             && CassetteBay.Stage(inventory, recorder, request.Track, request.TapeId) == null)
         {
@@ -222,7 +234,8 @@ internal static class RecorderDrop
         }
     }
 
-    private static RecorderItem AsRecorder(Item item)    {
+    private static RecorderItem AsRecorder(Item item)
+    {
         try
         {
             return item?.TryCast<RecorderItem>();

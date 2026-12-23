@@ -60,6 +60,8 @@ internal static class RaidInventoryAudioDiag
     {
         try
         {
+            RecorderPause.OnPlayAudio(__instance, tape, recorder);
+
             if (tape == null || !ModTape.IsModTape(tape))
             {
                 return;

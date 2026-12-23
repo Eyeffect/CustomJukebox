@@ -67,7 +67,11 @@ internal static class UiRecorderPlayHook
 internal static class UiRecorderStopHook
 {
     [HarmonyPrefix]
-    private static void Prefix() => TrackCache.NoteStopped();
+    private static void Prefix()
+    {
+        RecorderPause.OnStopTape();
+        TrackCache.NoteStopped();
+    }
 }
 
 internal static class DecodeRequest

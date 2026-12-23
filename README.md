@@ -148,7 +148,7 @@ lost with it.
 
 ### Dropping a tape on a recorder
 
-Dragging a tape and dropping it on a recorder plays that tape on it. The
+Dragging a tape and dropping it on a recorder in a raid plays that tape on it. The
 recorder has no slot for the game to place the tape in, so the drop is turned
 into the call the recorder panel's play button makes (`ItemUiContext.PlayTape`),
 and everything after it is the normal path: the deck pass takes the item out of
@@ -165,6 +165,80 @@ and a playback started in the same frame was stopped again by that cleanup,
 handing the tape straight back to the inventory. Log lines start with
 `[Jukebox] drop <hook>:` (the hook is `target`, `source` or `cursor`) and are
 followed by the usual deck lines.
+
+The drop only works in a raid. Outside one the recorder belongs to the
+stash/hideout, where a tape goes into it through the recorder panel and the
+deck, so `RecorderDrop.Handle` recognises the pair, claims the drop and does
+nothing (`drop <hook>: ... ignored, not in a raid`). Claiming it also keeps the
+game from attempting a vanilla placement in a recorder that has no slot.
+
+### Pause and Resume in a raid
+
+The game's raid recorder has no pause control, so the mod adds **Pause** /
+**Resume** to the recorder's right-click menu while that recorder is playing a
+mod tape in a raid. The entry is added as a dynamic context interaction on
+`ItemUiContext.GetItemContextInteractions` and only appears for the recorder
+the mod is currently playing on.
+
+The menu appends dynamic entries after its fixed buttons, which would put the
+entry under Discard. The mod hooks `InteractionButtonsContainer.
+CreateDynamicContextButton` and moves the entry above the Stop button. The Stop
+button is recognised by the name of the sprite on its icon (`StopTape`, which is
+the interaction's own name and does not depend on the game's language), with the
+caption as a fallback, and the entry takes that button's sibling index. The same
+hook gives the entry an icon - the button class (`ContextMenuButton`) draws icons
+through an `Image`, and the pause bars and play triangle are small sprites drawn
+once into textures at runtime, tinted with the Stop button's own icon colour.
+
+A menu build leaves its buttons behind as children of the container, so the
+container holds the buttons of earlier builds too; the search runs from the end
+of the list so the newest Stop button wins.
+
+Pause leaves the deck alone (the held tape and stamp do not move), pauses the
+active `StudyItemPlayerOperation`, stops the recorder's audio source and
+remembers the elapsed position. Resume restarts the audio from that position
+and resumes the operation. The raid tape notification timer is held at its
+paused value and its stop event is suppressed while paused so the timer cannot
+end the tape; Stop (right-click Stop) still stops it as usual and clears the
+pause state. The state is also cleared on a new play, raid end, and the normal
+stop paths.
+
+The recorder key (`M` by default) pauses and resumes instead of stopping while
+a mod tape is on the recorder. The key can reach either the UI tree
+(`ItemUiContext.TranslateCommand`) or the player-owner tree
+(`PlayerInputTranslator.TranslateCommand`, whose vanilla handling is the
+stop/play path); the mod hooks both plus the hands' `RecorderInputTranslator`,
+consumes the command (`ETranslateResult.Block`) and toggles instead. A repeat
+of the same press (same frame, or under 0.05 s apart) is consumed without
+toggling, so one press never toggles twice while fast presses still count.
+
+The pause state is armed as soon as the play is requested
+(`PlayerOwnerInventoryController.PlayTape`), several seconds before the audio
+actually starts after the hands animation, so the key never falls through to
+the vanilla stop during that window. A press while the animation is still
+running is remembered as a pending pause and applied the moment the audio
+starts; pressing the key again before then cancels it. A stop nobody asked for
+(death, teardown) is turned into a pause at the current position, so the next
+`M` resumes the tape instead of running the vanilla stop that would hand the
+tape back.
+
+Every player in a raid, bots included, has its own `PlayerRecorderController`,
+and a bot's death stops that bot's recorder controller through
+`ActiveHealthController.Kill`. The stop handler therefore compares the
+controller's inventory controller with the one the local play was armed on and
+ignores stops from any other player, so killing a bot does not pause the tape.
+
+A stop the player asked for (right-click Stop, `StopRecorderOperation`,
+`StopTape`) clears the state as usual. That path does not send the game's own
+stop signal (`PlayTape(null)`), so the mod also tells the deck to release the
+held tape (`RaidDeck.Stop`): the next pass returns the tape to the inventory
+and clears the recorder's stamp. With nothing of the mod's on the recorder,
+the command is left to the game. The notification's key hint is retitled to
+`Pause: (M)` / `Resume: (M)` to match.
+
+Pausing does not itself call `StopTape`/`StopOperation`, so the raid deck is
+not asked to release the tape. Each pause/resume logs `pause source`,
+`paused`, `resume source` and `resumed` lines.
 
 ### The profile is written by the server, so the mod tells it
 
@@ -459,8 +533,8 @@ Mod: com.eye.customjukebox added item: <id> to database
 Client log (`BepInEx/plugins/CustomJukebox/jukebox-client.log`):
 
 ```
-==== 2026-12-16 12:31:04 custom jukebox 1.2.7-play1 ====
-12:31:14.402 INFO [Jukebox] 1.2.7-play1: drop hooks ItemView.OnEndDrag + ItemView.ProcessItem, play hook ItemUiContext.PlayTape
+==== 2026-12-16 12:31:04 custom jukebox 1.2.9 ====
+12:31:14.402 INFO [Jukebox] 1.2.9: tape drop, carried tape playback, raid pause/resume
 [Info   :Custom Jukebox] [Jukebox] loaded, tracks folder: ...
 [Info   :Custom Jukebox] [Jukebox] tape state route: https://127.0.0.1:6969/singleplayer/customjukebox/tape-state
 [Info   :Custom Jukebox] [Jukebox] tape state read from the server: 1 recorder(s)
@@ -481,7 +555,6 @@ A drag of a tape is logged whether or not the mod acts on it:
 ```
 [Jukebox] drag end: tape 266de5 over RecorderItem/6526909b539ee574cb624991
 [Jukebox] drop source: tape 266de5 onto recorder 6b0f9b, playing after the drop
-[Jukebox] ItemUiContext.PlayTape tape=266de5 mod=True recorder=6b0f9b
 [Jukebox] drop source: playing 266de5 on recorder 6b0f9b
 ```
 
@@ -505,8 +578,8 @@ one); that entry point counts as a play as well, so the deck takes the tape and
 the recorder is never heard playing a tape that is still lying in the inventory.
 
 `heartbeat` is written every 20 seconds from a thread of its own, and it names
-the per-frame step the main thread is in (`idle`, `poll`, `study`, `bay`,
-`raid`, `tapes`, `keep`). A frozen game stops every other log line in the file at
+the per-frame step the main thread is in (`idle`, `poll`, `study`, `drop`,
+`bay`, `raid`, `pause`, `tapes`, `keep`). A frozen game stops every other log line in the file at
 once; the last heartbeat then says which step was running when it froze, which is
 what makes a freeze attributable instead of a guess.
 

@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace CustomJukebox.Client;
 
-[BepInPlugin("com.eye.customjukebox", "Custom Jukebox", "1.2.7")]
+[BepInPlugin("com.eye.customjukebox", "Custom Jukebox", "1.2.9")]
 public class JukeboxPlugin : BasePlugin
 {
     internal static ConfigEntry<bool> PlayFallback;
@@ -68,8 +68,16 @@ public class JukeboxPlugin : BasePlugin
             typeof(StudyProgressGuardPatch),
             typeof(RecorderDropTargetPatch),
             typeof(RecorderDropSourcePatch),
-            typeof(RecorderUiPlayDiag),
-            typeof(RecorderStopOperationDiag)
+            typeof(RecorderStopOperationHook),
+            typeof(RecorderContextMenuPatch),
+            typeof(TapeProgressViewHook),
+            typeof(TapeProgressStopEventHook),
+            typeof(RecorderPauseStopRecorderHook),
+            typeof(RecorderContextButtonPatch),
+            typeof(RecorderPauseKeyHook),
+            typeof(RecorderPauseKeyTranslatorHook),
+            typeof(RecorderPausePlayerKeyHook),
+            typeof(RecorderPauseUserStopHook)
         })
         {
             try
@@ -87,8 +95,7 @@ public class JukeboxPlugin : BasePlugin
         // The log BepInEx keeps is rewritten across launches, so the build marker
         // goes to the mod's own log as well: it says which build answered a test.
         Diag.Always(
-            $"[Jukebox] {Diag.Build}: drop hooks ItemView.OnEndDrag + ItemView.ProcessItem, " +
-            "play hook ItemUiContext.PlayTape");
+            $"[Jukebox] {Diag.Build}: tape drop, carried tape playback, raid pause/resume");
     }
 }
 
@@ -122,6 +129,9 @@ public class JukeboxBehaviour : MonoBehaviour
 
         Diag.Stage = "raid";
         RaidDeck.Tick();
+
+        Diag.Stage = "pause";
+        RecorderPause.Tick();
 
         // Reports go out on their own thread; this keeps it alive and replays a
         // journal the previous run could not send.

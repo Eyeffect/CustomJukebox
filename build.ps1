@@ -70,6 +70,7 @@ $clientRefs = @(
     "$bep\core\Il2CppInterop.Runtime.dll",
     "$bep\core\Il2CppInterop.Common.dll",
     "$bep\interop\Il2Cppmscorlib.dll",
+    "$bep\interop\Il2CppSystem.Core.dll",
     "$bep\interop\Assembly-CSharp.dll",
     "$bep\interop\BitPacking.dll",
     "$bep\interop\ItemComponent.Types.dll",
@@ -82,6 +83,7 @@ $clientRefs = @(
     "$bep\interop\UnityEngine.CoreModule.dll",
     "$bep\interop\UnityEngine.AudioModule.dll",
     "$bep\interop\UnityEngine.UI.dll",
+    "$bep\interop\Unity.TextMeshPro.dll",
     "$bep\interop\UnityEngine.UnityWebRequestModule.dll",
     "$bep\interop\UnityEngine.UnityWebRequestAudioModule.dll"
 )

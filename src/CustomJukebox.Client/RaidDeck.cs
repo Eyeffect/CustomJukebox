@@ -687,7 +687,9 @@ internal static class RaidDeck
         }
     }
 
-    /// <summary>Stops whatever is playing through this controller.</summary>
+    /// <summary>
+    /// Stops whatever is playing through this controller.
+    /// </summary>
     private static void StopAll(InventoryController owner)
     {
         foreach (var hold in Holds)
@@ -696,6 +698,39 @@ internal static class RaidDeck
             {
                 hold.Track = null;
             }
+        }
+    }
+
+    /// <summary>
+    /// A play that was aborted before its audio started (the recorder operation
+    /// was stopped while the tape was still in the hands animation). The hold
+    /// made for that play is dropped so the next pass returns the tape and
+    /// clears the stamp. A hold retired by a raid end is left alone: its track
+    /// is what the recorder keeps carrying.
+    /// </summary>
+    internal static void Stop(string recorderId)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(recorderId) || _raidEnding)
+            {
+                return;
+            }
+
+            var hold = Find(recorderId);
+            if (hold == null || hold.Owner == null || hold.Track == null)
+            {
+                return;
+            }
+
+            hold.Track = null;
+            Diag.Always(
+                $"[Jukebox] deck hold for recorder {CassetteBay.Short(recorderId)} stopped: " +
+                "the aborted play will be released");
+        }
+        catch (Exception ex)
+        {
+            Diag.Once($"[Jukebox] deck hold stop failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
