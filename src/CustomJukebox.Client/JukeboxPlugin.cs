@@ -88,7 +88,6 @@ public class JukeboxPlugin : BasePlugin
             typeof(RecorderPauseKeyTranslatorHook),
             typeof(RecorderPausePlayerKeyHook),
             typeof(RecorderPauseUserStopHook),
-            typeof(LabelCreateItemHook),
             typeof(LabelCreateItemCameraHook)
         })
         {

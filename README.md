@@ -289,9 +289,10 @@ At run time, for each mod tape:
 
 Hooks (each logs one line the first time it sees a mod tape):
 
-- `ObjectsFactory.CreateItem(Item, bool)` and
-  `ObjectsFactory.CreateItem(Item, ECameraType, IPlayer, bool)` postfixes for
-  inventory, stash and icon models;
+- `ObjectsFactory.CreateItem(Item, ECameraType, IPlayer, bool)` postfix for
+  inventory, stash and icon models. The game inlines the short
+  `CreateItem(Item, bool)` overload into its callers, so only the long one is
+  hooked;
 - `RecorderHandsController.SetTapeObject` postfix in `RecorderHandsHooks.cs` as
   the fallback for the hands model, reading `_tapeObject` after the vanilla
   setup runs.
@@ -299,10 +300,9 @@ Hooks (each logs one line the first time it sees a mod tape):
 Log lines to look for:
 
 ```
-[Jukebox] label hook: ObjectsFactory.CreateItem(Item,bool) fired for a mod tape
 [Jukebox] label hook: ObjectsFactory.CreateItem(Item,ECameraType,IPlayer,bool) fired for a mod tape
 [Jukebox] label hook: RecorderHandsController.SetTapeObject fired for a mod tape
-[Jukebox] label applied: tape=77f075 shell=day35 renderers=2 via CreateItem(Item,bool)
+[Jukebox] label applied: tape=77f075 shell=day35 renderers=2 via CreateItem(Item,ECameraType,IPlayer,bool)
 [Jukebox] label: no clean base for shell '...' of tape ...
 ```
 

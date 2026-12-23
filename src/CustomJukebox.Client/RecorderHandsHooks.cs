@@ -69,13 +69,6 @@ internal static class RecorderHandsTapeObjectHook
     }
 
     /// <summary>
-    /// The vanilla setup can still throw for a reason other than the bundle
-    /// (a pool that was never registered, for instance). Letting that escape
-    /// aborts the whole hands setup, which is what left the player's mouse look
-    /// throwing every frame. The exception is swallowed and the tape stays
-    /// skipped for the rest of the scene.
-    /// </summary>
-    /// <summary>
     /// The hands tape model is built by the vanilla setup. Label it here as the
     /// fallback path when it did not come through the objects factory. The log
     /// line confirms from the BepInEx log that this hook fires in game.
@@ -109,6 +102,13 @@ internal static class RecorderHandsTapeObjectHook
         }
     }
 
+    /// <summary>
+    /// The vanilla setup can still throw for a reason other than the bundle
+    /// (a pool that was never registered, for instance). Letting that escape
+    /// aborts the whole hands setup, which is what left the player's mouse look
+    /// throwing every frame. The exception is swallowed and the tape stays
+    /// skipped for the rest of the scene.
+    /// </summary>
     [HarmonyFinalizer]
     private static Exception Finalizer(Exception __exception, Item tapeItem)
     {
