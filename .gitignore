@@ -1,5 +1,6 @@
 # Build output
-build/*.dll
+build/*
+dist/
 bin/
 obj/
 
