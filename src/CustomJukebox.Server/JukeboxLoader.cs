@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -454,8 +454,10 @@ public class JukeboxLoader : IOnLoad
                     }
                 }
 
-                // Secure containers: every grid of every container gets the tape.
-                if (!IsUnderSecureContainer(template))
+                // Every container: every grid gets the tape, except the containers
+                // that are specific to one item type (ammo, food, grenade, medical,
+                // wallet, magazine, armor plate). Those keep their own filter.
+                if (IsExcludedContainer(template))
                 {
                     continue;
                 }
@@ -478,6 +480,43 @@ public class JukeboxLoader : IOnLoad
         {
             AppendModLog($"[CustomJukebox] slot list change for {itemId} failed: {ex.Message}");
         }
+    }
+
+    /// <summary>The container templates that stay specific to one item type.</summary>
+    private static readonly HashSet<string> ExcludedContainerIds = new()
+    {
+        // Ammo
+        "5aafbde786f774389d0cbc0f", // item_container_ammo
+        "5909d45286f77465a8136dc6", // lc_crate_ammo
+        "67adf4b81c58bd68b2002fec", // lc_crate_ammo_labyrinth
+        "6aa31b9cc7786a441c08d085", // lc_furn_gunsafe_ammo_rich
+        // Food
+        "5c093db286f7740a1b2617e3", // item_container_food
+        "6937ecd37713b904480013ac", // item_container_food_hotrod
+        "5d6fd13186f77424ad2a8c69", // lc_crate_food
+        "6a8d775c1bfd020505051676", // lc_crate_food_lock
+        // Grenade
+        "5e2af55f86f7746d4159f07c", // item_container_grenade
+        "5909d36d86f774660f0bb900", // lc_crate_grenade
+        "67adf4eb110ba15da90c6413", // lc_crate_grenade_labyrinth
+        // Medical
+        "5aafbcd986f7745e590fff23", // item_container_meds
+        "6a997c025aec2a3abc08b152", // item_container_meds_candidate
+        // Wallet
+        "5783c43d2459774bbe137486", // item_container_wallet
+        "6937eccbfd921faceb0dfecd", // item_container_wallet_loui
+        "60b0f6c058e0b0481a09ad11", // item_container_wallet_wz
+        "6ad0ec26a41fb8f9ce0177e8", // lc_bag_wallet_ev_hw
+        // Magazine
+        "5c127c4486f7745625356c13", // item_container_mag
+        // Armor plate
+        "67600929bd0a0549d70993f6", // item_container_plates
+    };
+
+    /// <summary>True when the container is one of the item-specific types that keep their filter.</summary>
+    private bool IsExcludedContainer(TemplateItem template)
+    {
+        return template != null && ExcludedContainerIds.Contains(template.Id.ToString());
     }
 
     /// <summary>True when the template is a secure container or a child of one.</summary>
