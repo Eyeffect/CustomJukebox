@@ -188,7 +188,7 @@ public class JukeboxLoader : IOnLoad
 
             var details = new NewItemFromCloneDetails
             {
-                ItemTplToClone = JukeboxConst.TapeTemplateId,
+                ItemTplToClone = JukeboxConst.TapeTemplateFor(itemId),
                 ParentId = JukeboxConst.OrdinaryParentId,
                 NewId = itemId,
                 NewItemName = "jbx_" + itemId,

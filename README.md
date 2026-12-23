@@ -21,11 +21,15 @@ Two halves that share one deterministic id scheme:
    WAV `LIST/INFO`) for **title**, **artist** and **album**. The tape is named
    `Artist - Title`; without tags the file name is cleaned up
    (`kino-gruppa-krovi` becomes `Kino Gruppa Krovi`).
-3. For every `.mp3` / `.wav` / `.flac` / `.m4a` / `.wma`, clones the vanilla
-   tape template `68889a2f94cca0a80b070af1` through
-   `CustomItemService.CreateItemFromClone`, parents it under the root `Item` node
-   (`54009119af1c881c07000029`), and sets its `TapeID` to
-   `jbx_<24 hex of md5(file name)>`.
+3. For every `.mp3` / `.wav` / `.flac` / `.m4a` / `.wma`, clones one of five
+   vanilla audio tape templates through `CustomItemService.CreateItemFromClone`,
+   parents it under the root `Item` node (`54009119af1c881c07000029`), and sets
+   its `TapeID` to `jbx_<24 hex of md5(file name)>`. The five clone sources are
+   `day35` (`68889aca77aeb067290816f1`), `witness` (`688897e094cca0a80b070aed`),
+   `moreman_01` (`688896b3ea36baf84d085544`), `igor_01` (`6811e9119b009e592c07a59e`)
+   and `scientist` (`69bb4673d6c67f6265004aca`). The pick is a hash of the track
+   id, so it looks random across tracks but the same tape keeps the same shell on
+   every start. The "For the BEARs" tape (`68889a2f94cca0a80b070af1`) is not used.
 4. Sets the new template's item type to `Item` and logs
    `type <id>: Item -> Item questItem=False parent=...`. The game builds every
    item under the vanilla `Tapes` node as a quest tape, and a quest tape goes to
@@ -100,6 +104,8 @@ Two halves that share one deterministic id scheme:
     runs unchanged and the tape is visible; while it is still loading the hands
     object is skipped so the setup cannot abort (see
     **The tape in the hands animation**).
+11. Paints the tape label from the file's tags onto the model instance: the
+    artist is smaller above, the title is larger below (see **The tape label**).
 
 A tape is recognised by its template id: `jbx_` + template id must be a track
 key of a file in the tracks folder. Vanilla tapes never match, so the mod does
@@ -239,6 +245,75 @@ the command is left to the game. The notification's key hint is retitled to
 Pausing does not itself call `StopTape`/`StopOperation`, so the raid deck is
 not asked to release the tape. Each pause/resume logs `pause source`,
 `paused`, `resume source` and `resumed` lines.
+
+### Recorder volume
+
+The recorder click menu gets one extra row with four small buttons: `25%`,
+`50%`, `75%` and `100%`. The row sits between Pause/Resume and Stop. The
+buttons are copies of the menu's own button template (icon hidden), laid out
+in a `HorizontalLayoutGroup`; the active level is shown brighter than the
+others. Clicking a step sets `RecorderPause.VolumePercent`, saves it to the
+config, and sets the volume of the recorder `AudioSource` (and the mod's
+fallback source) that is playing the mod tape. The level is applied again when
+a tape starts or resumes, so a new tape uses the saved value. Only mod tapes
+are affected; vanilla tapes and the game's master volume are untouched.
+
+Each click logs `[Jukebox] recorder volume set to <n>%`. The row is built in
+the same `CreateDynamicContextButton` postfix that moves Pause/Resume, and is
+detached and destroyed in a prefix on `InteractionButtonsContainer.Show` so
+the menu's button pool never sees it.
+
+### The tape label
+
+The text on a vanilla cassette is painted into its diffuse texture (`*_D`,
+512x512), not a text component. The mod therefore ships one clean 512x512 base
+per shell (the vanilla handwriting erased, paper and grain kept) and a baked
+glyph atlas (Segoe Print Bold, 48 px, ASCII plus Cyrillic, digits and common
+punctuation), embedded in the client DLL as raw resources.
+
+At run time, for each mod tape:
+
+- the artist and title come from `TrackCache` (the same tags that name the tape;
+  the title falls back to the file name, a file without artist gets a single
+  title line);
+- the shell is read from the item's template prefab bundle tag
+  (`item_info_recorder_tape_<tag>`), so `moreman_01/02` use the moreman base and
+  `igor_01/02` the igor base;
+- the label is drawn onto a copy of that base with a size that fits the safe
+  white strip above the spool (x 52..408, y 249..309; max width 336 px, max
+  height 58 px, title 40 down to 12 px, artist about 0.78 of the title);
+- the finished texture is cached per tape id and given to the renderers of that
+  one model through `Renderer.material` (a per-renderer copy). The shared
+  prefab material is never changed, so vanilla tapes stay untouched and the
+  five shell models keep their own look.
+
+Hooks (each logs one line the first time it sees a mod tape):
+
+- `ObjectsFactory.CreateItem(Item, bool)` and
+  `ObjectsFactory.CreateItem(Item, ECameraType, IPlayer, bool)` postfixes for
+  inventory, stash and icon models;
+- `RecorderHandsController.SetTapeObject` postfix in `RecorderHandsHooks.cs` as
+  the fallback for the hands model, reading `_tapeObject` after the vanilla
+  setup runs.
+
+Log lines to look for:
+
+```
+[Jukebox] label hook: ObjectsFactory.CreateItem(Item,bool) fired for a mod tape
+[Jukebox] label hook: ObjectsFactory.CreateItem(Item,ECameraType,IPlayer,bool) fired for a mod tape
+[Jukebox] label hook: RecorderHandsController.SetTapeObject fired for a mod tape
+[Jukebox] label applied: tape=77f075 shell=day35 renderers=2 via CreateItem(Item,bool)
+[Jukebox] label: no clean base for shell '...' of tape ...
+```
+
+If only the `SetTapeObject` line appears, the icon/stash path does not go through
+`ObjectsFactory.CreateItem` in this build; the next hook would be the icon
+creation path. The game caches item icons on disk, and SPTushonka keeps that
+cache in `SPT_Runtime/user/sptappdata/live` (numbered `.png` files plus
+`index.json`). An icon cached before a label or shell change is not rebuilt, so
+a tape can still show its old icon. Close the game, delete `*.png` and
+`index.json` in that folder, and start the game again: the icons are then made
+again from the current models and labels.
 
 ### The profile is written by the server, so the mod tells it
 
@@ -485,6 +560,7 @@ PlayFallback = true
 
 [Audio]
 MaxCachedMegabytes = 512
+VolumePercent = 100
 ```
 
 `PlayFallback` assigns the clip straight to the recorder `AudioSource` if the
@@ -493,6 +569,9 @@ only fires when the normal path produced an empty clip.
 
 `MaxCachedMegabytes` is the decoded-audio budget described above. `0` keeps
 every decoded clip for the whole session.
+
+`VolumePercent` is the playback volume of a mod tape on the recorder (25, 50,
+75 or 100). The recorder click menu changes the same value.
 
 ---
 
@@ -533,8 +612,8 @@ Mod: com.eye.customjukebox added item: <id> to database
 Client log (`BepInEx/plugins/CustomJukebox/jukebox-client.log`):
 
 ```
-==== 2026-12-16 12:31:04 custom jukebox 1.2.9 ====
-12:31:14.402 INFO [Jukebox] 1.2.9: tape drop, carried tape playback, raid pause/resume
+==== 2026-12-16 12:31:04 custom jukebox 1.3.1 ====
+12:31:14.402 INFO [Jukebox] 1.3.1: tape drop, carried tape playback, raid pause/resume, tape labels, recorder volume
 [Info   :Custom Jukebox] [Jukebox] loaded, tracks folder: ...
 [Info   :Custom Jukebox] [Jukebox] tape state route: https://127.0.0.1:6969/singleplayer/customjukebox/tape-state
 [Info   :Custom Jukebox] [Jukebox] tape state read from the server: 1 recorder(s)
@@ -765,8 +844,11 @@ loaded (log line: `moved N tape(s) back to the stash`).
   `StartPlayingAudioClip`. The hands animation still runs (and now shows the tape
   model, see **The tape in the hands animation**), but it is not what plays the
   sound.
-- Tapes are cloned, not modelled - they use the vanilla tape prefab and icon, so
-  every custom tape looks like the same vanilla tape in the hands.
+- Tapes are cloned from five vanilla shells picked by a stable hash of the
+  track id, so a custom tape looks like one of those five cassettes (never the
+  "For the BEARs" shell), with the tag text painted on its label. The label
+  texture is per model instance; the item icon uses the same model path only if
+  the game builds its icon through `ObjectsFactory.CreateItem`.
 - The tape's model bundle is requested when the recorder lists the tape. Pressing
   play in the same instant takes the old path for that one attempt (the object is
   skipped, audio still plays); a second later the bundle is in and the animation

@@ -112,6 +112,11 @@ internal static class PlayTapeDiagnostics
             return;
         }
 
+        if (tape.TapeId != null && tape.TapeId.StartsWith(SharedIds.TapePrefix, StringComparison.Ordinal))
+        {
+            RecorderPause.ApplyVolumeTo(source);
+        }
+
         var clip = source.clip;
         TrackCache.Log?.LogInfo($"[Jukebox] PlayTape tapeId={tape.TapeId} clip={(clip != null ? clip.name : "<null>")}");
 

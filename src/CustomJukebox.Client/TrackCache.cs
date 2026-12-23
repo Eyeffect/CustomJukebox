@@ -36,6 +36,8 @@ internal static class TrackCache
     private static readonly Dictionary<string, AudioClip> Clips = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, string> SourceFiles = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, string> Names = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, string> Titles = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, string> Artists = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Readable name for a tape: the audio tags ("Artist - Title") when the file
@@ -62,6 +64,30 @@ internal static class TrackCache
     /// server's name, so a stamp written by either side resolves on both.
     /// </summary>
     private static string FileNameDisplay(string path) => TapeNaming.FileNameDisplay(path);
+
+    /// <summary>
+    /// Tag artist and title for a tape label. The title falls back to the file
+    /// name, the artist stays null when the file has none.
+    /// </summary>
+    internal static bool TryGetLabel(string tapeId, out string artist, out string title)
+    {
+        artist = null;
+        title = null;
+
+        if (string.IsNullOrEmpty(tapeId) || !Titles.TryGetValue(tapeId, out var foundTitle)
+            || string.IsNullOrEmpty(foundTitle))
+        {
+            return false;
+        }
+
+        title = foundTitle;
+        if (Artists.TryGetValue(tapeId, out var foundArtist) && !string.IsNullOrEmpty(foundArtist))
+        {
+            artist = foundArtist;
+        }
+
+        return true;
+    }
 
     /// <summary>
     /// Track id for a readable name. The recorder stores the name of the tape it
@@ -210,6 +236,8 @@ internal static class TrackCache
         Clips.Clear();
         SourceFiles.Clear();
         Names.Clear();
+        Titles.Clear();
+        Artists.Clear();
         LastUsed.Clear();
         Pending.Clear();
         Queue.Clear();
@@ -237,15 +265,27 @@ internal static class TrackCache
             // The tape is named after its tags, the same strings the server puts
             // in the item locale, so the client and the server say the same name.
             var tags = AudioTagsReader.Read(file);
+            var naming = TapeNaming.Resolve(file, tags);
+
+            // Label lines keep the file-name fallback for the title too.
+            if (!string.IsNullOrEmpty(naming.Title))
+            {
+                Titles[tapeId] = naming.Title;
+            }
+
+            if (!string.IsNullOrEmpty(naming.Artist))
+            {
+                Artists[tapeId] = naming.Artist;
+            }
+
             if (tags.Title == null && tags.Artist == null)
             {
                 continue;
             }
 
-            var display = TapeNaming.Resolve(file, tags).Display;
-            if (!string.IsNullOrEmpty(display))
+            if (!string.IsNullOrEmpty(naming.Display))
             {
-                Names[tapeId] = display;
+                Names[tapeId] = naming.Display;
             }
         }
 

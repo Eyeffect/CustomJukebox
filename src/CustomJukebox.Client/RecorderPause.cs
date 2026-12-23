@@ -95,6 +95,17 @@ internal static class RecorderPause
     /// </summary>
     private static AudioSource _fallback;
 
+    /// <summary>Playback volume of a mod tape in percent: 25, 50, 75 or 100.</summary>
+    internal static int VolumePercent = 100;
+
+    internal static readonly int[] VolumeSteps = { 25, 50, 75, 100 };
+
+    private static readonly List<Il2CppSystem.Action> VolumeCallbacks = new();
+
+    private static GameObject _volumeRow;
+
+    private static float VolumeFactor => Mathf.Clamp01(VolumePercent / 100f);
+
     internal static bool IsPaused => _paused;
 
     /// <summary>
@@ -615,6 +626,8 @@ internal static class RecorderPause
                 source = null;
             }
 
+            ApplyVolumeTo(source);
+
             Diag.Always(
                 $"[Jukebox] raid playback started: tape={CassetteBay.Short(_tapeId)} " +
                 $"recorder={CassetteBay.Short(_recorderId)} source={(source != null)} " +
@@ -1057,6 +1070,7 @@ internal static class RecorderPause
                     source.Stop();
                     source.clip = clip;
                     source.time = pos;
+                    ApplyVolumeTo(source);
                     source.Play();
                     restarted++;
 
@@ -1088,6 +1102,7 @@ internal static class RecorderPause
                         primary.Stop();
                         primary.clip = clip;
                         primary.time = pos;
+                        ApplyVolumeTo(primary);
                         primary.Play();
                         restarted++;
                         Diag.Always($"[Jukebox] resume source: fallback to recorder source pos={pos:F2}s");
@@ -1109,6 +1124,7 @@ internal static class RecorderPause
                         fallback.Stop();
                         fallback.clip = clip;
                         fallback.time = pos;
+                        ApplyVolumeTo(fallback);
                         fallback.Play();
                         restarted++;
                         usedFallback = true;
@@ -1169,7 +1185,7 @@ internal static class RecorderPause
             _fallback.playOnAwake = false;
             _fallback.loop = false;
             _fallback.spatialBlend = 0f;
-            _fallback.volume = 1f;
+            _fallback.volume = VolumeFactor;
             Diag.Once("[Jukebox] pause fallback audio source created");
         }
         catch (Exception ex)
@@ -1179,6 +1195,149 @@ internal static class RecorderPause
         }
 
         return _fallback;
+    }
+
+    /// <summary>
+    /// Sets the recorder volume from the menu row. The value is stored in the
+    /// config and applied to the source that is playing the current mod tape.
+    /// </summary>
+    internal static void ChangeVolume(int percent)
+    {
+        try
+        {
+            VolumePercent = Mathf.Clamp(percent, 0, 100);
+
+            try
+            {
+                var entry = JukeboxPlugin.VolumePercent;
+                if (entry != null)
+                {
+                    entry.Value = VolumePercent;
+                }
+            }
+            catch
+            {
+                // The buttons still work when the config entry is missing.
+            }
+
+            ApplyVolume();
+            Diag.Always($"[Jukebox] recorder volume set to {VolumePercent}%");
+        }
+        catch (Exception ex)
+        {
+            Diag.Once($"[Jukebox] recorder volume change failed: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    internal static void ApplyVolumeTo(AudioSource source)
+    {
+        if (source == null)
+        {
+            return;
+        }
+
+        try
+        {
+            source.volume = VolumeFactor;
+        }
+        catch
+        {
+            // A released source needs no volume.
+        }
+    }
+
+    private static void ApplyVolume()
+    {
+        var primary = (AudioSource)null;
+        try
+        {
+            primary = _ui != null ? _ui._recorderAudioSource : null;
+        }
+        catch
+        {
+            primary = null;
+        }
+
+        ApplyVolumeTo(primary);
+        ApplyVolumeTo(_fallback);
+
+        for (var i = 0; i < PausedSources.Count; i++)
+        {
+            ApplyVolumeTo(PausedSources[i].Source);
+        }
+
+        try
+        {
+            TrackCache.TryGet(_tapeId, out var clip);
+            if (clip == null)
+            {
+                return;
+            }
+
+            var all = Resources.FindObjectsOfTypeAll<AudioSource>();
+            for (var i = 0; i < all.Length; i++)
+            {
+                var source = all[i];
+                if (source == null)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var playing = source.clip;
+                    if (playing != null && playing.Pointer == clip.Pointer)
+                    {
+                        ApplyVolumeTo(source);
+                    }
+                }
+                catch
+                {
+                    // Skip a source that cannot be read.
+                }
+            }
+        }
+        catch
+        {
+            // The recorder source above still gets the new volume.
+        }
+    }
+
+    /// <summary>Drops the volume row and its callbacks before the next menu build.</summary>
+    internal static void DropVolumeRow()
+    {
+        var row = _volumeRow;
+        _volumeRow = null;
+        VolumeCallbacks.Clear();
+
+        if (row == null)
+        {
+            return;
+        }
+
+        try
+        {
+            row.transform.SetParent(null, false);
+            UnityEngine.Object.Destroy(row);
+        }
+        catch
+        {
+            // Already gone with the menu.
+        }
+    }
+
+    internal static void SetVolumeRow(GameObject row)
+    {
+        _volumeRow = row;
+    }
+
+    /// <summary>Keeps one native callback alive for each volume button.</summary>
+    internal static Il2CppSystem.Action VolumeCallback(int step)
+    {
+        System.Action managed = () => ChangeVolume(step);
+        Il2CppSystem.Action native = managed;
+        VolumeCallbacks.Add(native);
+        return native;
     }
 
     private static void StopFallback()
@@ -1686,6 +1845,8 @@ internal static class RecorderContextButtonPatch
                 LayoutRebuilder.ForceRebuildLayoutImmediate(container);
                 Diag.Once($"[Jukebox] recorder menu: '{interaction.Key}' placed above Stop");
             }
+
+            EnsureVolumeRow(__instance, container, stop);
         }
         catch (Exception ex)
         {
@@ -1820,10 +1981,189 @@ internal static class RecorderContextButtonPatch
         return null;
     }
 
+    /// <summary>
+    /// One row of small buttons under Pause/Resume: 25%, 50%, 75% and 100%.
+    /// The buttons are copies of the menu's own button template, so they look
+    /// like the other entries. The row is removed before the menu is built again.
+    /// </summary>
+    private static void EnsureVolumeRow(InteractionButtonsContainer owner, RectTransform container, Transform stop)
+    {
+        try
+        {
+            RecorderPause.DropVolumeRow();
+
+            var template = owner != null ? owner._buttonTemplate : null;
+            if (template == null)
+            {
+                Diag.Once("[Jukebox] recorder menu: no button template, volume row skipped");
+                return;
+            }
+
+            var height = ButtonHeight(template);
+            var rowObject = new GameObject("JukeboxVolumeRow");
+            var row = rowObject.AddComponent<RectTransform>();
+            row.SetParent(container, false);
+
+            var rowElement = rowObject.AddComponent<LayoutElement>();
+            rowElement.minHeight = height;
+            rowElement.preferredHeight = height;
+            rowElement.flexibleHeight = 0f;
+            rowElement.flexibleWidth = 1f;
+
+            var layout = rowObject.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 4f;
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = true;
+
+            var steps = RecorderPause.VolumeSteps;
+            for (var i = 0; i < steps.Length; i++)
+            {
+                var step = steps[i];
+                var button = UnityEngine.Object.Instantiate(template, row);
+                if (button == null)
+                {
+                    continue;
+                }
+
+                button.Show(step + "%", null, null, RecorderPause.VolumeCallback(step), null, false, true);
+                FitVolumeLabel(button);
+
+                var element = button.GetComponent<LayoutElement>();
+                if (element == null)
+                {
+                    element = button.gameObject.AddComponent<LayoutElement>();
+                }
+
+                element.ignoreLayout = false;
+                element.minWidth = 0f;
+                element.preferredWidth = 1f;
+                element.flexibleWidth = 1f;
+                element.minHeight = 0f;
+                element.preferredHeight = height;
+                element.flexibleHeight = 0f;
+
+                var group = button._canvasGroup;
+                if (group != null)
+                {
+                    group.alpha = step == RecorderPause.VolumePercent ? 1f : 0.5f;
+                }
+
+                button.gameObject.SetActive(true);
+            }
+
+            if (stop != null && SameParent(row, stop))
+            {
+                row.SetSiblingIndex(stop.GetSiblingIndex());
+            }
+
+            RecorderPause.SetVolumeRow(rowObject);
+            LayoutRebuilder.ForceRebuildLayoutImmediate(container);
+            Diag.Once(
+                $"[Jukebox] recorder menu: volume row added ({steps.Length} steps, current {RecorderPause.VolumePercent}%)");
+        }
+        catch (Exception ex)
+        {
+            Diag.Once($"[Jukebox] recorder menu: volume row failed: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// The menu caption is sized for a full-width row with an icon. In a small
+    /// step button that text starts at the icon side and runs past the button,
+    /// so the text is centered in the whole button and shrinks until it fits.
+    /// </summary>
+    private static void FitVolumeLabel(SimpleContextMenuButton button)
+    {
+        try
+        {
+            var menuButton = button != null ? button.TryCast<ContextMenuButton>() : null;
+            var label = menuButton != null ? menuButton._text : null;
+            if (label == null)
+            {
+                return;
+            }
+
+            label.alignment = TMPro.TextAlignmentOptions.Center;
+            label.margin = Vector4.zero;
+
+            // The caption lives in the template's icon-style text area. Move it
+            // straight under the button and stretch it over the whole button, so
+            // the centered text uses the full width of the small step button.
+            var rect = label.rectTransform;
+            rect.SetParent(button.transform, false);
+            rect.SetAsLastSibling();
+
+            // The button root has its own layout group for the icon row. Without
+            // this it places the caption at the left edge and ignores the stretch.
+            var textLayout = label.GetComponent<LayoutElement>();
+            if (textLayout == null)
+            {
+                textLayout = label.gameObject.AddComponent<LayoutElement>();
+            }
+
+            textLayout.ignoreLayout = true;
+
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = new Vector2(1f, 0f);
+            rect.offsetMax = new Vector2(-1f, 0f);
+
+            label.enableAutoSizing = true;
+            label.fontSizeMin = 7f;
+            label.fontSizeMax = 10.5f;
+        }
+        catch (Exception ex)
+        {
+            Diag.Once($"[Jukebox] recorder menu: volume label fit failed: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    private static float ButtonHeight(SimpleContextMenuButton template)
+    {
+        try
+        {
+            var element = template.GetComponent<LayoutElement>();
+            if (element != null && element.preferredHeight > 0f)
+            {
+                return element.preferredHeight;
+            }
+
+            var rect = template.GetComponent<RectTransform>();
+            if (rect != null && rect.rect.height > 0f)
+            {
+                return rect.rect.height;
+            }
+        }
+        catch
+        {
+            // Use the default row height below.
+        }
+
+        return 28f;
+    }
+
     private static bool SameParent(Transform left, Transform right)
     {
         var a = left.parent;
         var b = right.parent;
         return a != null && b != null && a.GetInstanceID() == b.GetInstanceID();
+    }
+}
+
+/// <summary>
+/// The menu is rebuilt on every right click, and the old button pool walks the
+/// container children. The volume row is detached first so the pool never sees
+/// it; the row is then built again with the new menu.
+/// </summary>
+[HarmonyPatch(typeof(InteractionButtonsContainer), nameof(InteractionButtonsContainer.Show))]
+internal static class RecorderMenuShowHook
+{
+    [HarmonyPrefix]
+    private static void Prefix()
+    {
+        RecorderPause.DropVolumeRow();
     }
 }

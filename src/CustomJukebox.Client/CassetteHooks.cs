@@ -69,6 +69,7 @@ internal static class PlayerSessionEndHook
         CassetteBay.ForgetSessions();
         RecorderStudyGuard.Forget();
         TapeModel.ForgetScene();
+        LabelTexture.ForgetScene();
         TrackCache.ForgetScene();
     }
 }

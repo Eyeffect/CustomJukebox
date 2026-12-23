@@ -16,6 +16,15 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Resources\glyphs.bin" LogicalName="CustomJukebox.Client.Resources.glyphs.bin" />
+    <EmbeddedResource Include="Resources\day35_base.bin" LogicalName="CustomJukebox.Client.Resources.day35_base.bin" />
+    <EmbeddedResource Include="Resources\witness_base.bin" LogicalName="CustomJukebox.Client.Resources.witness_base.bin" />
+    <EmbeddedResource Include="Resources\moreman_base.bin" LogicalName="CustomJukebox.Client.Resources.moreman_base.bin" />
+    <EmbeddedResource Include="Resources\igor_base.bin" LogicalName="CustomJukebox.Client.Resources.igor_base.bin" />
+    <EmbeddedResource Include="Resources\scientist_base.bin" LogicalName="CustomJukebox.Client.Resources.scientist_base.bin" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Reference Include="BepInEx.Core">
       <HintPath>$(BepDir)\core\BepInEx.Core.dll</HintPath>
       <Private>false</Private>
@@ -58,6 +67,18 @@
     </Reference>
     <Reference Include="UnityEngine.AudioModule">
       <HintPath>$(BepDir)\interop\UnityEngine.AudioModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UI">
+      <HintPath>$(BepDir)\interop\UnityEngine.UI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UIModule">
+      <HintPath>$(BepDir)\interop\UnityEngine.UIModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.TextRenderingModule">
+      <HintPath>$(BepDir)\interop\UnityEngine.TextRenderingModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="Unity.TextMeshPro">

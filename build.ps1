@@ -18,7 +18,7 @@ if (-not (Test-Path $csc))   { throw "Missing Roslyn compiler: $csc" }
 New-Item -ItemType Directory -Force $out | Out-Null
 
 function Invoke-Build {
-    param([string]$Out, [string]$Src, [string[]]$References, [string[]]$Shared = @())
+    param([string]$Out, [string]$Src, [string[]]$References, [string[]]$Shared = @(), [string[]]$Resources = @())
 
     $args = @(
         $csc,
@@ -33,6 +33,10 @@ function Invoke-Build {
     )
 
     foreach ($r in $References) { $args += "-r:$r" }
+    foreach ($res in $Resources) {
+        $name = "CustomJukebox.Client.Resources." + (Split-Path -Leaf $res)
+        $args += "-resource:$res,$name"
+    }
 
     $sources = @()
     $sources += Get-ChildItem -Path $Src -Filter *.cs -Recurse | ForEach-Object { $_.FullName }
@@ -83,6 +87,8 @@ $clientRefs = @(
     "$bep\interop\UnityEngine.CoreModule.dll",
     "$bep\interop\UnityEngine.AudioModule.dll",
     "$bep\interop\UnityEngine.UI.dll",
+    "$bep\interop\UnityEngine.UIModule.dll",
+    "$bep\interop\UnityEngine.TextRenderingModule.dll",
     "$bep\interop\Unity.TextMeshPro.dll",
     "$bep\interop\UnityEngine.UnityWebRequestModule.dll",
     "$bep\interop\UnityEngine.UnityWebRequestAudioModule.dll"
@@ -92,6 +98,7 @@ Invoke-Build `
     -Out (Join-Path $out "CustomJukebox.Client.dll") `
     -Src $clientSrc `
     -Shared @(Join-Path $root "src\Shared\AudioTags.cs") `
+    -Resources @(Get-ChildItem (Join-Path $clientSrc "Resources") -Filter *.bin | ForEach-Object { $_.FullName }) `
     -References ($netRefs + $clientRefs)
 
 Write-Host "Built:" (Get-ChildItem $out | Select-Object -ExpandProperty Name) -Separator "`n  "

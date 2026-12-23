@@ -17,7 +17,7 @@ internal static class Diag
     /// rewrites it on some launches, so a test can end up looking as if the mod
     /// never ran; this line says which build wrote the rest of the file.
     /// </summary>
-    internal const string Build = "1.2.9";
+    internal const string Build = "1.3.1";
 
     /// <summary>
     /// A log of our own, appended across launches. BepInEx rewrites its log when

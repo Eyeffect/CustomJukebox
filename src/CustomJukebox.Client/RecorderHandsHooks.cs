@@ -75,6 +75,40 @@ internal static class RecorderHandsTapeObjectHook
     /// throwing every frame. The exception is swallowed and the tape stays
     /// skipped for the rest of the scene.
     /// </summary>
+    /// <summary>
+    /// The hands tape model is built by the vanilla setup. Label it here as the
+    /// fallback path when it did not come through the objects factory. The log
+    /// line confirms from the BepInEx log that this hook fires in game.
+    /// </summary>
+    [HarmonyPostfix]
+    private static void Postfix(EFT.Player.RecorderHandsController __instance, Item tapeItem, bool __runOriginal)
+    {
+        try
+        {
+            if (!ModTape.IsModTape(tapeItem))
+            {
+                return;
+            }
+
+            Diag.Once("[Jukebox] label hook: RecorderHandsController.SetTapeObject fired for a mod tape");
+
+            if (!__runOriginal || __instance == null)
+            {
+                return;
+            }
+
+            var model = __instance._tapeObject;
+            if (model != null)
+            {
+                LabelTexture.Apply(tapeItem, model, "SetTapeObject");
+            }
+        }
+        catch (Exception ex)
+        {
+            Diag.Once($"[Jukebox] label hook SetTapeObject failed: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
     [HarmonyFinalizer]
     private static Exception Finalizer(Exception __exception, Item tapeItem)
     {

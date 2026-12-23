@@ -12,11 +12,12 @@ using UnityEngine;
 
 namespace CustomJukebox.Client;
 
-[BepInPlugin("com.eye.customjukebox", "Custom Jukebox", "1.2.9")]
+[BepInPlugin("com.eye.customjukebox", "Custom Jukebox", "1.3.1")]
 public class JukeboxPlugin : BasePlugin
 {
     internal static ConfigEntry<bool> PlayFallback;
     internal static ConfigEntry<int> MaxCachedMegabytes;
+    internal static ConfigEntry<int> VolumePercent;
 
     public override void Load()
     {
@@ -31,6 +32,14 @@ public class JukeboxPlugin : BasePlugin
             "MaxCachedMegabytes",
             512,
             "Memory budget for decoded tape audio in megabytes. Least recently used tapes are released when it is exceeded; 0 keeps every decoded clip in memory.");
+
+        VolumePercent = Config.Bind(
+            "Audio",
+            "VolumePercent",
+            100,
+            "Playback volume of a mod tape on the recorder, in percent (25, 50, 75 or 100). The recorder click menu sets the same value.");
+
+        RecorderPause.VolumePercent = Mathf.Clamp(VolumePercent.Value, 0, 100);
 
         TrackCache.MaxCacheBytes = Math.Max(0, MaxCachedMegabytes.Value) * 1024L * 1024L;
 
@@ -74,10 +83,13 @@ public class JukeboxPlugin : BasePlugin
             typeof(TapeProgressStopEventHook),
             typeof(RecorderPauseStopRecorderHook),
             typeof(RecorderContextButtonPatch),
+            typeof(RecorderMenuShowHook),
             typeof(RecorderPauseKeyHook),
             typeof(RecorderPauseKeyTranslatorHook),
             typeof(RecorderPausePlayerKeyHook),
-            typeof(RecorderPauseUserStopHook)
+            typeof(RecorderPauseUserStopHook),
+            typeof(LabelCreateItemHook),
+            typeof(LabelCreateItemCameraHook)
         })
         {
             try
@@ -95,7 +107,7 @@ public class JukeboxPlugin : BasePlugin
         // The log BepInEx keeps is rewritten across launches, so the build marker
         // goes to the mod's own log as well: it says which build answered a test.
         Diag.Always(
-            $"[Jukebox] {Diag.Build}: tape drop, carried tape playback, raid pause/resume");
+            $"[Jukebox] {Diag.Build}: tape drop, carried tape playback, raid pause/resume, tape labels, recorder volume");
     }
 }
 
