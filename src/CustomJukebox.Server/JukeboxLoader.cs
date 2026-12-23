@@ -518,6 +518,7 @@ public class JukeboxLoader : IOnLoad
         "619cbf9e0a7c3a1a2731940a", // item_container_keycard
         // Stim / medical kit bag
         "5909d4c186f7746ad34e805a", // lc_bag_medkit
+        "619cbf7d23893217ec30b689", // item_container_injector
     };
 
     /// <summary>True when the container is one of the item-specific types that keep their filter.</summary>
