@@ -150,13 +150,13 @@ internal static class RecorderPause
             result = InputNode.ETranslateResult.Block;
             KeyDiag.Note($"{node} toggled -> {(_paused ? "paused" : "playing")}");
             Diag.Always(
-                $"[Jukebox] recorder key: {(wasPaused ? "resumed" : "paused")} at {node} " +
+                $"[SPTapes] recorder key: {(wasPaused ? "resumed" : "paused")} at {node} " +
                 $"(started={wasStarted} pending={_pendingPause} nowPaused={_paused})");
             return true;
         }
         catch (Exception ex)
         {
-            Diag.Warn($"[Jukebox] recorder key failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Warn($"[SPTapes] recorder key failed: {ex.GetType().Name}: {ex.Message}");
             return false;
         }
     }
@@ -218,12 +218,12 @@ internal static class RecorderPause
 
             KeyDiag.Note($"armed at {where} tape={CassetteBay.Short(tapeId)} recorder={CassetteBay.Short(recorderId)}");
             Diag.Always(
-                $"[Jukebox] pause armed ({where}): tape={CassetteBay.Short(tapeId)} " +
+                $"[SPTapes] pause armed ({where}): tape={CassetteBay.Short(tapeId)} " +
                 $"recorder={CassetteBay.Short(recorderId)} duration={_duration:F2}s");
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] pause arm failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] pause arm failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -251,7 +251,7 @@ internal static class RecorderPause
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] pause play signal failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] pause play signal failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -279,7 +279,7 @@ internal static class RecorderPause
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] pause arm failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] pause arm failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -342,7 +342,7 @@ internal static class RecorderPause
 
             _userStopUntil = Time.unscaledTime + UserStopWindow;
             KeyDiag.Note($"user stop requested: {where}");
-            Diag.Always($"[Jukebox] stop requested by user: {where}");
+            Diag.Always($"[SPTapes] stop requested by user: {where}");
         }
         catch
         {
@@ -407,7 +407,7 @@ internal static class RecorderPause
             {
                 _involuntaryStopDepth++;
                 Diag.Always(
-                    $"[Jukebox] stop operation while paused: pause kept at {_position:F2}s " +
+                    $"[SPTapes] stop operation while paused: pause kept at {_position:F2}s " +
                     "so the next recorder key resumes");
                 return true;
             }
@@ -424,7 +424,7 @@ internal static class RecorderPause
         }
         catch (Exception ex)
         {
-            Diag.Warn($"[Jukebox] stop operation handling failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Warn($"[SPTapes] stop operation handling failed: {ex.GetType().Name}: {ex.Message}");
             return false;
         }
     }
@@ -454,13 +454,13 @@ internal static class RecorderPause
 
             if (_involuntaryStopDepth > 0)
             {
-                Diag.Once("[Jukebox] StopTape during an involuntary stop: pause state kept");
+                Diag.Once("[SPTapes] StopTape during an involuntary stop: pause state kept");
                 return;
             }
 
             if (_paused)
             {
-                Diag.Once("[Jukebox] StopTape while paused: pause state kept");
+                Diag.Once("[SPTapes] StopTape while paused: pause state kept");
                 return;
             }
 
@@ -469,7 +469,7 @@ internal static class RecorderPause
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] StopTape handling failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] StopTape handling failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -512,7 +512,7 @@ internal static class RecorderPause
 
         var recent = KeyDiag.Recent(6);
         Diag.Always(
-            $"[Jukebox] involuntary stop ({where}) turned into a pause at {pos:F2}s " +
+            $"[SPTapes] involuntary stop ({where}) turned into a pause at {pos:F2}s " +
             $"(tape={CassetteBay.Short(_tapeId)} recorder={CassetteBay.Short(_recorderId)} " +
             $"sources={PausedSources.Count})" +
             (recent.Length > 0 ? $" recent=[{recent}]" : string.Empty));
@@ -607,7 +607,7 @@ internal static class RecorderPause
                 PausedSources.Clear();
                 RetitleKey(_view, false);
                 Diag.Always(
-                    $"[Jukebox] raid playback restarted by the game: tape={CassetteBay.Short(_tapeId)} " +
+                    $"[SPTapes] raid playback restarted by the game: tape={CassetteBay.Short(_tapeId)} " +
                     "clock reset to zero");
             }
 
@@ -629,7 +629,7 @@ internal static class RecorderPause
             ApplyVolumeTo(source);
 
             Diag.Always(
-                $"[Jukebox] raid playback started: tape={CassetteBay.Short(_tapeId)} " +
+                $"[SPTapes] raid playback started: tape={CassetteBay.Short(_tapeId)} " +
                 $"recorder={CassetteBay.Short(_recorderId)} source={(source != null)} " +
                 $"pendingPause={_pendingPause}");
 
@@ -643,7 +643,7 @@ internal static class RecorderPause
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] pause start hook failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] pause start hook failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -665,7 +665,7 @@ internal static class RecorderPause
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] notification view hook failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] notification view hook failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -729,13 +729,13 @@ internal static class RecorderPause
         {
             if (!_active)
             {
-                Diag.Once("[Jukebox] recorder menu: pause clicked with nothing playing");
+                Diag.Once("[SPTapes] recorder menu: pause clicked with nothing playing");
                 return;
             }
 
             if (!string.Equals(recorderId, _recorderId, StringComparison.Ordinal))
             {
-                Diag.Once("[Jukebox] recorder menu: pause clicked for another recorder");
+                Diag.Once("[SPTapes] recorder menu: pause clicked for another recorder");
                 return;
             }
 
@@ -743,7 +743,7 @@ internal static class RecorderPause
         }
         catch (Exception ex)
         {
-            Diag.Warn($"[Jukebox] recorder menu action failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Warn($"[SPTapes] recorder menu action failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -783,7 +783,7 @@ internal static class RecorderPause
         }
         catch (Exception ex)
         {
-            Diag.Warn($"[Jukebox] recorder menu hook failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Warn($"[SPTapes] recorder menu hook failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -802,7 +802,7 @@ internal static class RecorderPause
             _pendingPause = true;
             KeyDiag.Note("pause pending (audio not started yet)");
             Diag.Always(
-                $"[Jukebox] paused before audio started: tape={CassetteBay.Short(_tapeId)} " +
+                $"[SPTapes] paused before audio started: tape={CassetteBay.Short(_tapeId)} " +
                 $"recorder={CassetteBay.Short(_recorderId)} (applied when the audio starts)");
             return;
         }
@@ -827,7 +827,7 @@ internal static class RecorderPause
                 }
                 catch (Exception ex)
                 {
-                    Diag.Warn($"[Jukebox] pause operation failed: {ex.GetType().Name}: {ex.Message}");
+                    Diag.Warn($"[SPTapes] pause operation failed: {ex.GetType().Name}: {ex.Message}");
                 }
             }
 
@@ -845,13 +845,13 @@ internal static class RecorderPause
             }
 
             Diag.Always(
-                $"[Jukebox] paused: tape={CassetteBay.Short(_tapeId)} recorder={CassetteBay.Short(_recorderId)} " +
+                $"[SPTapes] paused: tape={CassetteBay.Short(_tapeId)} recorder={CassetteBay.Short(_recorderId)} " +
                 $"pos={_position:F2}s sources={PausedSources.Count} view={(view != null)}");
         }
         catch (Exception ex)
         {
             _paused = false;
-            Diag.Warn($"[Jukebox] pause failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Warn($"[SPTapes] pause failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -982,11 +982,11 @@ internal static class RecorderPause
             source.Stop();
 
             Diag.Always(
-                $"[Jukebox] pause source: '{SafeName(source)}' primary={primary} ourClip={hasOurClip} time={time:F2}s");
+                $"[SPTapes] pause source: '{SafeName(source)}' primary={primary} ourClip={hasOurClip} time={time:F2}s");
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] pause source stop failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] pause source stop failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -1007,7 +1007,7 @@ internal static class RecorderPause
                 _paused = false;
                 _pendingPause = false;
                 KeyDiag.Note("pending pause cancelled");
-                Diag.Always($"[Jukebox] resumed before audio started: pending pause cancelled " +
+                Diag.Always($"[SPTapes] resumed before audio started: pending pause cancelled " +
                     $"(tape={CassetteBay.Short(_tapeId)} recorder={CassetteBay.Short(_recorderId)})");
                 return;
             }
@@ -1022,7 +1022,7 @@ internal static class RecorderPause
             if (clip == null)
             {
                 Diag.Warn(
-                    $"[Jukebox] resume: no clip for {CassetteBay.Short(_tapeId)}, staying paused");
+                    $"[SPTapes] resume: no clip for {CassetteBay.Short(_tapeId)}, staying paused");
                 return;
             }
 
@@ -1039,7 +1039,7 @@ internal static class RecorderPause
                 }
                 catch (Exception ex)
                 {
-                    Diag.Warn($"[Jukebox] resume operation failed: {ex.GetType().Name}: {ex.Message}");
+                    Diag.Warn($"[SPTapes] resume operation failed: {ex.GetType().Name}: {ex.Message}");
                 }
             }
 
@@ -1075,11 +1075,11 @@ internal static class RecorderPause
                     restarted++;
 
                     Diag.Always(
-                        $"[Jukebox] resume source: '{SafeName(source)}' primary={entry.Primary} pos={pos:F2}s");
+                        $"[SPTapes] resume source: '{SafeName(source)}' primary={entry.Primary} pos={pos:F2}s");
                 }
                 catch (Exception ex)
                 {
-                    Diag.Once($"[Jukebox] resume source failed: {ex.GetType().Name}: {ex.Message}");
+                    Diag.Once($"[SPTapes] resume source failed: {ex.GetType().Name}: {ex.Message}");
                 }
             }
 
@@ -1105,11 +1105,11 @@ internal static class RecorderPause
                         ApplyVolumeTo(primary);
                         primary.Play();
                         restarted++;
-                        Diag.Always($"[Jukebox] resume source: fallback to recorder source pos={pos:F2}s");
+                        Diag.Always($"[SPTapes] resume source: fallback to recorder source pos={pos:F2}s");
                     }
                     catch (Exception ex)
                     {
-                        Diag.Warn($"[Jukebox] resume fallback failed: {ex.GetType().Name}: {ex.Message}");
+                        Diag.Warn($"[SPTapes] resume fallback failed: {ex.GetType().Name}: {ex.Message}");
                     }
                 }
             }
@@ -1128,11 +1128,11 @@ internal static class RecorderPause
                         fallback.Play();
                         restarted++;
                         usedFallback = true;
-                        Diag.Always($"[Jukebox] resume source: mod fallback source pos={pos:F2}s");
+                        Diag.Always($"[SPTapes] resume source: mod fallback source pos={pos:F2}s");
                     }
                     catch (Exception ex)
                     {
-                        Diag.Warn($"[Jukebox] resume fallback source failed: {ex.GetType().Name}: {ex.Message}");
+                        Diag.Warn($"[SPTapes] resume fallback source failed: {ex.GetType().Name}: {ex.Message}");
                     }
                 }
             }
@@ -1150,12 +1150,12 @@ internal static class RecorderPause
             RetitleKey(view, false);
             KeyDiag.Note($"resumed pos={pos:F2} restarted={restarted} fallback={usedFallback}");
             Diag.Always(
-                $"[Jukebox] resumed: tape={CassetteBay.Short(_tapeId)} recorder={CassetteBay.Short(_recorderId)} " +
+                $"[SPTapes] resumed: tape={CassetteBay.Short(_tapeId)} recorder={CassetteBay.Short(_recorderId)} " +
                 $"pos={pos:F2}s restarted={restarted} fallback={usedFallback}");
         }
         catch (Exception ex)
         {
-            Diag.Warn($"[Jukebox] resume failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Warn($"[SPTapes] resume failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -1186,11 +1186,11 @@ internal static class RecorderPause
             _fallback.loop = false;
             _fallback.spatialBlend = 0f;
             _fallback.volume = VolumeFactor;
-            Diag.Once("[Jukebox] pause fallback audio source created");
+            Diag.Once("[SPTapes] pause fallback audio source created");
         }
         catch (Exception ex)
         {
-            Diag.Warn($"[Jukebox] pause fallback source failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Warn($"[SPTapes] pause fallback source failed: {ex.GetType().Name}: {ex.Message}");
             _fallback = null;
         }
 
@@ -1221,11 +1221,11 @@ internal static class RecorderPause
             }
 
             ApplyVolume();
-            Diag.Always($"[Jukebox] recorder volume set to {VolumePercent}%");
+            Diag.Always($"[SPTapes] recorder volume set to {VolumePercent}%");
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] recorder volume change failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] recorder volume change failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -1431,7 +1431,7 @@ internal static class RecorderPause
             if (!_freezeErrorLogged)
             {
                 _freezeErrorLogged = true;
-                Diag.Once($"[Jukebox] freeze notification timer failed: {ex.GetType().Name}: {ex.Message}");
+                Diag.Once($"[SPTapes] freeze notification timer failed: {ex.GetType().Name}: {ex.Message}");
             }
         }
     }
@@ -1467,7 +1467,7 @@ internal static class RecorderPause
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] key hint retitle failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] key hint retitle failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -1502,7 +1502,7 @@ internal static class RecorderPause
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] pause tick failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] pause tick failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -1548,7 +1548,7 @@ internal static class RecorderPause
         if (wasActive)
         {
             Diag.Always(
-                $"[Jukebox] pause state cleared: {reason} " +
+                $"[SPTapes] pause state cleared: {reason} " +
                 $"(tape={CassetteBay.Short(tape)} recorder={CassetteBay.Short(recorder)})");
         }
     }
@@ -1832,25 +1832,25 @@ internal static class RecorderContextButtonPatch
 
             if (stop == null)
             {
-                Diag.Once("[Jukebox] recorder menu: stop button not found, entry left at the end");
+                Diag.Once("[SPTapes] recorder menu: stop button not found, entry left at the end");
             }
             else if (!SameParent(ours, stop))
             {
-                Diag.Once("[Jukebox] recorder menu: stop button is in another container, entry left at the end");
+                Diag.Once("[SPTapes] recorder menu: stop button is in another container, entry left at the end");
             }
             else
             {
                 int stopIndex = stop.GetSiblingIndex();
                 ours.SetSiblingIndex(stopIndex);
                 LayoutRebuilder.ForceRebuildLayoutImmediate(container);
-                Diag.Once($"[Jukebox] recorder menu: '{interaction.Key}' placed above Stop");
+                Diag.Once($"[SPTapes] recorder menu: '{interaction.Key}' placed above Stop");
             }
 
             EnsureVolumeRow(__instance, container, stop);
         }
         catch (Exception ex)
         {
-            Diag.Warn($"[Jukebox] recorder menu layout failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Warn($"[SPTapes] recorder menu layout failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -1885,7 +1885,7 @@ internal static class RecorderContextButtonPatch
         var menuButton = simple != null ? simple.TryCast<ContextMenuButton>() : null;
         if (menuButton == null)
         {
-            Diag.Once("[Jukebox] recorder menu: entry is not a ContextMenuButton, icon skipped");
+            Diag.Once("[SPTapes] recorder menu: entry is not a ContextMenuButton, icon skipped");
             return;
         }
 
@@ -1995,7 +1995,7 @@ internal static class RecorderContextButtonPatch
             var template = owner != null ? owner._buttonTemplate : null;
             if (template == null)
             {
-                Diag.Once("[Jukebox] recorder menu: no button template, volume row skipped");
+                Diag.Once("[SPTapes] recorder menu: no button template, volume row skipped");
                 return;
             }
 
@@ -2062,11 +2062,11 @@ internal static class RecorderContextButtonPatch
             RecorderPause.SetVolumeRow(rowObject);
             LayoutRebuilder.ForceRebuildLayoutImmediate(container);
             Diag.Once(
-                $"[Jukebox] recorder menu: volume row added ({steps.Length} steps, current {RecorderPause.VolumePercent}%)");
+                $"[SPTapes] recorder menu: volume row added ({steps.Length} steps, current {RecorderPause.VolumePercent}%)");
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] recorder menu: volume row failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] recorder menu: volume row failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -2117,7 +2117,7 @@ internal static class RecorderContextButtonPatch
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] recorder menu: volume label fit failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] recorder menu: volume label fit failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 

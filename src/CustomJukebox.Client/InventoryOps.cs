@@ -41,7 +41,7 @@ internal static class InventoryOps
             var result = address.Remove(item, false);
             if (result == null || result.Failed)
             {
-                Diag.Once($"[Jukebox] remove failed for item {Short(item)}: {Describe(result)}");
+                Diag.Once($"[SPTapes] remove failed for item {Short(item)}: {Describe(result)}");
                 return false;
             }
 
@@ -55,7 +55,7 @@ internal static class InventoryOps
         }
         catch (Exception ex)
         {
-            Diag.Warn($"[Jukebox] remove threw for item {Short(item)}: {ex.GetType().Name}: {ex.Message}");
+            Diag.Warn($"[SPTapes] remove threw for item {Short(item)}: {ex.GetType().Name}: {ex.Message}");
             return false;
         }
     }
@@ -93,7 +93,7 @@ internal static class InventoryOps
             if (!TryFindCarriedLocation(controller, item, out location, out var origin)
                 || location == null)
             {
-                Diag.Once($"[Jukebox] no free slot for item {Short(item)}");
+                Diag.Once($"[SPTapes] no free slot for item {Short(item)}");
                 return false;
             }
 
@@ -102,12 +102,12 @@ internal static class InventoryOps
                 return false;
             }
 
-            Diag.Always($"[Jukebox] item {Short(item)} goes to {origin} ({ContainerName(location)})");
+            Diag.Always($"[SPTapes] item {Short(item)} goes to {origin} ({ContainerName(location)})");
             return true;
         }
         catch (Exception ex)
         {
-            Diag.Warn($"[Jukebox] add threw for item {Short(item)}: {ex.GetType().Name}: {ex.Message}");
+            Diag.Warn($"[SPTapes] add threw for item {Short(item)}: {ex.GetType().Name}: {ex.Message}");
             return false;
         }
     }
@@ -244,7 +244,7 @@ internal static class InventoryOps
         catch (Exception ex)
         {
             Diag.Once(
-                $"[Jukebox] container walk failed at {Short(parent)}: {ex.GetType().Name}: {ex.Message}");
+                $"[SPTapes] container walk failed at {Short(parent)}: {ex.GetType().Name}: {ex.Message}");
         }
 
         return false;
@@ -288,7 +288,7 @@ internal static class InventoryOps
         catch (Exception ex)
         {
             Diag.Once(
-                $"[Jukebox] home container refused item {Short(item)}: {ex.GetType().Name}: {ex.Message}");
+                $"[SPTapes] home container refused item {Short(item)}: {ex.GetType().Name}: {ex.Message}");
             return false;
         }
     }
@@ -310,13 +310,13 @@ internal static class InventoryOps
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] AddAndRaiseEvents threw for item {Short(item)}: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] AddAndRaiseEvents threw for item {Short(item)}: {ex.GetType().Name}: {ex.Message}");
         }
 
         var result = location.Add(item, false);
         if (result == null || result.Failed)
         {
-            Diag.Once($"[Jukebox] add failed for item {Short(item)}: {Describe(result)}");
+            Diag.Once($"[SPTapes] add failed for item {Short(item)}: {Describe(result)}");
             return false;
         }
 

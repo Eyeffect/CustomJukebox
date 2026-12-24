@@ -71,7 +71,7 @@ internal static class RecorderDrop
                 if (ModTape.IsModTape(first) || ModTape.IsModTape(second))
                 {
                     Diag.Drag(
-                        $"[Jukebox] drop: no recorder in {Describe(first)} / {Describe(second)}");
+                        $"[SPTapes] drop: no recorder in {Describe(first)} / {Describe(second)}");
                 }
 
                 return false;
@@ -81,7 +81,7 @@ internal static class RecorderDrop
             if (track == null)
             {
                 Diag.Drag(
-                    $"[Jukebox] drop: recorder {CassetteBay.Short(recorder)} got a plain item " +
+                    $"[SPTapes] drop: recorder {CassetteBay.Short(recorder)} got a plain item " +
                     Describe(tape));
                 return false;
             }
@@ -89,7 +89,7 @@ internal static class RecorderDrop
             if (itemController == null || itemController.TryCast<InventoryController>() == null)
             {
                 Diag.Always(
-                    $"[Jukebox] drop {origin}: tape {CassetteBay.Short(track)} onto recorder " +
+                    $"[SPTapes] drop {origin}: tape {CassetteBay.Short(track)} onto recorder " +
                     $"{CassetteBay.Short(recorder)} with no inventory controller " +
                     $"({(itemController == null ? "<null>" : itemController.GetType().Name)})");
                 return false;
@@ -103,7 +103,7 @@ internal static class RecorderDrop
             if (!RaidDeck.InRaid(itemController.TryCast<InventoryController>()))
             {
                 Diag.Always(
-                    $"[Jukebox] drop {origin}: tape {CassetteBay.Short(track)} onto recorder " +
+                    $"[SPTapes] drop {origin}: tape {CassetteBay.Short(track)} onto recorder " +
                     $"{CassetteBay.Short(recorder)} ignored, not in a raid");
                 return true;
             }
@@ -126,13 +126,13 @@ internal static class RecorderDrop
             };
 
             Diag.Always(
-                $"[Jukebox] drop {origin}: tape {CassetteBay.Short(track)} " +
+                $"[SPTapes] drop {origin}: tape {CassetteBay.Short(track)} " +
                 $"onto recorder {CassetteBay.Short(recorder)}, playing after the drop");
             return true;
         }
         catch (Exception ex)
         {
-            Diag.Warn($"[Jukebox] drop {origin} failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Warn($"[SPTapes] drop {origin} failed: {ex.GetType().Name}: {ex.Message}");
             return false;
         }
     }
@@ -159,7 +159,7 @@ internal static class RecorderDrop
         }
         catch (Exception ex)
         {
-            Diag.Warn($"[Jukebox] drop {request.Origin} play failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Warn($"[SPTapes] drop {request.Origin} play failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -169,7 +169,7 @@ internal static class RecorderDrop
         var inventory = context != null ? context._inventoryController : null;
         if (inventory == null)
         {
-            Diag.Always($"[Jukebox] drop {request.Origin}: no inventory controller, nothing played");
+            Diag.Always($"[SPTapes] drop {request.Origin}: no inventory controller, nothing played");
             return;
         }
 
@@ -179,7 +179,7 @@ internal static class RecorderDrop
         if (recorder == null)
         {
             Diag.Always(
-                $"[Jukebox] drop {request.Origin}: recorder {CassetteBay.Short(request.RecorderId)} " +
+                $"[SPTapes] drop {request.Origin}: recorder {CassetteBay.Short(request.RecorderId)} " +
                 "is no longer in the inventory, nothing played");
             return;
         }
@@ -188,7 +188,7 @@ internal static class RecorderDrop
         if (shadow == null)
         {
             Diag.Always(
-                $"[Jukebox] drop {request.Origin}: no stand-in tape for {CassetteBay.Short(request.Track)}");
+                $"[SPTapes] drop {request.Origin}: no stand-in tape for {CassetteBay.Short(request.Track)}");
             return;
         }
 
@@ -203,7 +203,7 @@ internal static class RecorderDrop
         if (!(inventory is EFT.Player.PlayerOwnerInventoryController)
             && CassetteBay.Stage(inventory, recorder, request.Track, request.TapeId) == null)
         {
-            Diag.Always($"[Jukebox] drop {request.Origin}: could not stage the tape in the recorder");
+            Diag.Always($"[SPTapes] drop {request.Origin}: could not stage the tape in the recorder");
             return;
         }
 
@@ -212,7 +212,7 @@ internal static class RecorderDrop
         context.PlayTape(shadow, recorder);
 
         Diag.Always(
-            $"[Jukebox] drop {request.Origin}: playing {CassetteBay.Short(request.Track)} " +
+            $"[SPTapes] drop {request.Origin}: playing {CassetteBay.Short(request.Track)} " +
             $"on recorder {CassetteBay.Short(request.RecorderId)}");
     }
 

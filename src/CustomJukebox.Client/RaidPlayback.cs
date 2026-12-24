@@ -77,13 +77,13 @@ internal static class RaidInventoryAudioDiag
             RaidDeck.SetPlaying(__instance, tape, recorder);
 
             Diag.Always(
-                $"[Jukebox] PlayerInventoryController.PlayTapeAudio tapeId={tape.TapeId} " +
+                $"[SPTapes] PlayerInventoryController.PlayTapeAudio tapeId={tape.TapeId} " +
                 $"cached={(clip != null)} clipLength={(clip != null ? clip.length : 0f):F2}s " +
                 $"recorder={(recorder != null ? recorder.Id.ToString() : "<none>")}");
         }
         catch (Exception ex)
         {
-            Diag.Warn($"[Jukebox] PlayTapeAudio diag failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Warn($"[SPTapes] PlayTapeAudio diag failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 }

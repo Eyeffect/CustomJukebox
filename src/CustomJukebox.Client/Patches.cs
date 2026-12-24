@@ -36,7 +36,7 @@ internal static class AudioTapesCollectionPatch
 
         if (TrackCache.TryGet(clipName, out var clip) && clip != null)
         {
-            Diag.Once($"[Jukebox] served {clipName} from the clip cache ({clip.length:F1}s)");
+            Diag.Once($"[SPTapes] served {clipName} from the clip cache ({clip.length:F1}s)");
             __result = clip;
             return false;
         }
@@ -52,13 +52,13 @@ internal static class AudioTapesCollectionPatch
             if (TrackCache.TryGet(clipName, out clip) && clip != null)
             {
                 Diag.Always(
-                    $"[Jukebox] decoded {clipName} for the recorder ({clip.length:F1}s)");
+                    $"[SPTapes] decoded {clipName} for the recorder ({clip.length:F1}s)");
                 __result = clip;
                 return false;
             }
         }
 
-        Diag.Once($"[Jukebox] {clipName} is still decoding; the recorder gets no clip and stays silent");
+        Diag.Once($"[SPTapes] {clipName} is still decoding; the recorder gets no clip and stays silent");
         return true;
     }
 }
@@ -86,7 +86,7 @@ internal static class PlayTapeDiagnostics
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] pause start hook failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] pause start hook failed: {ex.GetType().Name}: {ex.Message}");
         }
 
         AudioSource source = null;
@@ -127,7 +127,7 @@ internal static class PlayTapeDiagnostics
         if (RaidAudioMark.PlayingNow(tape.TapeId))
         {
             Diag.Once(
-                $"[Jukebox] fallback skipped for {tape.TapeId}: the game is already playing it");
+                $"[SPTapes] fallback skipped for {tape.TapeId}: the game is already playing it");
             return;
         }
 

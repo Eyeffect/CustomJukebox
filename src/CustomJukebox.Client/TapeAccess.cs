@@ -78,7 +78,7 @@ internal static class FindTapesInventoryPatch
         {
             if (inventory == null)
             {
-                Diag.Always("[Jukebox] FindTapes(inventory): no inventory");
+                Diag.Always("[SPTapes] FindTapes(inventory): no inventory");
                 return;
             }
 
@@ -116,7 +116,7 @@ internal static class FindTapesInventoryPatch
                 }
 
                 Diag.Once(
-                    $"[Jukebox] tape item {tapeId}: class={item.GetType().Name} quest={item.QuestItem} " +
+                    $"[SPTapes] tape item {tapeId}: class={item.GetType().Name} quest={item.QuestItem} " +
                     $"templateClass={item.Template?.GetType().Name}");
 
                 var shadow = ShadowTape.Build(item.Template, tapeId, item.Id.ToString());
@@ -199,18 +199,18 @@ internal static class FindTapesInventoryPatch
                         added++;
                         offered = 1;
                         Diag.Once(
-                            $"[Jukebox] raid list offers the tape recorder " +
+                            $"[SPTapes] raid list offers the tape recorder " +
                             $"{CassetteBay.Short(carriedRecorder)} carries: {CassetteBay.Short(carriedTrack)}");
                     }
                 }
             }
             catch (Exception ex)
             {
-                Diag.Once($"[Jukebox] carried tape offer failed: {ex.GetType().Name}: {ex.Message}");
+                Diag.Once($"[SPTapes] carried tape offer failed: {ex.GetType().Name}: {ex.Message}");
             }
 
             Diag.Always(
-                $"[Jukebox] FindTapes(inventory): scanned={scanned} vanilla={vanillaCount} " +
+                $"[SPTapes] FindTapes(inventory): scanned={scanned} vanilla={vanillaCount} " +
                 $"added={added} total={found.Count} carried={offered}");
 
             foreach (var tape in found)
@@ -233,7 +233,7 @@ internal static class FindTapesInventoryPatch
         }
         catch (Exception ex)
         {
-            Diag.Warn($"[Jukebox] FindTapes diag failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Warn($"[SPTapes] FindTapes diag failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 

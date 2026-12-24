@@ -72,7 +72,7 @@ public class JukeboxLoader : IOnLoad
         }
         catch (Exception ex)
         {
-            _logger.Warning($"[CustomJukebox] tape state file could not be read: {ex.Message}");
+            _logger.Warning($"[SPTapes] tape state file could not be read: {ex.Message}");
         }
 
         try
@@ -82,7 +82,7 @@ public class JukeboxLoader : IOnLoad
         }
         catch (Exception ex)
         {
-            _logger.Error("[CustomJukebox] failed during load", ex);
+            _logger.Error("[SPTapes] failed during load", ex);
         }
 
         return Task.CompletedTask;
@@ -102,7 +102,7 @@ public class JukeboxLoader : IOnLoad
         }
         catch (Exception ex)
         {
-            _logger.Error("[CustomJukebox] could not apply the quest stash routing patch", ex);
+            _logger.Error("[SPTapes] could not apply the quest stash routing patch", ex);
         }
     }
 
@@ -140,14 +140,14 @@ public class JukeboxLoader : IOnLoad
 
         if (files.Count == 0)
         {
-            _logger.Warning($"[CustomJukebox] no audio files in {tracks} - no tapes were added");
+            _logger.Warning($"[SPTapes] no audio files in {tracks} - no tapes were added");
             return;
         }
 
         var trader = _tradersTable.GetTrader(JukeboxConst.RagmanId);
         if (trader == null)
         {
-            _logger.Error("[CustomJukebox] Ragman not found, tapes will not be purchasable", null);
+            _logger.Error("[SPTapes] Ragman not found, tapes will not be purchasable", null);
             return;
         }
 
@@ -248,7 +248,7 @@ public class JukeboxLoader : IOnLoad
 
             if (!result.Success)
             {
-                _logger.Warning($"[CustomJukebox] could not create tape '{fileName}': {string.Join(", ", result.Errors ?? new List<string>())}");
+                _logger.Warning($"[SPTapes] could not create tape '{fileName}': {string.Join(", ", result.Errors ?? new List<string>())}");
                 continue;
             }
 
@@ -310,7 +310,7 @@ public class JukeboxLoader : IOnLoad
         var tapes = _templateTable.Tapes;
         if (tapes == null)
         {
-            _logger.Warning("[CustomJukebox] tape table is null, recorder metadata was not added");
+            _logger.Warning("[SPTapes] tape table is null, recorder metadata was not added");
             return;
         }
 
@@ -342,7 +342,7 @@ public class JukeboxLoader : IOnLoad
         var globals = _localeTable.Global;
         if (globals == null || globals.Count == 0)
         {
-            _logger.Warning("[CustomJukebox] locale table is empty, tape text was not added");
+            _logger.Warning("[SPTapes] locale table is empty, tape text was not added");
             return;
         }
 
@@ -393,7 +393,7 @@ public class JukeboxLoader : IOnLoad
         }
         catch (Exception ex)
         {
-            _logger.Warning($"[CustomJukebox] could not set the item type for {itemId}: {ex.Message}");
+            _logger.Warning($"[SPTapes] could not set the item type for {itemId}: {ex.Message}");
         }
     }
 
@@ -453,7 +453,7 @@ public class JukeboxLoader : IOnLoad
         }
         catch (Exception ex)
         {
-            _logger.Warning($"[CustomJukebox] slot list change for {itemId} failed: {ex.Message}");
+            _logger.Warning($"[SPTapes] slot list change for {itemId} failed: {ex.Message}");
         }
     }
 
@@ -597,7 +597,7 @@ public class JukeboxLoader : IOnLoad
         }
         catch (Exception ex)
         {
-            _logger.Warning($"[CustomJukebox] config read failed, using defaults: {ex.Message}");
+            _logger.Warning($"[SPTapes] config read failed, using defaults: {ex.Message}");
         }
 
         return defaults;

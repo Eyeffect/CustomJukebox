@@ -124,7 +124,7 @@ internal static class LabelTexture
             if (shell == null)
             {
                 Diag.Once(
-                    $"[Jukebox] label: no clean base for shell '{tag ?? "?"}' " +
+                    $"[SPTapes] label: no clean base for shell '{tag ?? "?"}' " +
                     $"of tape {CassetteBay.Short(tapeId)} ({hook})");
                 return;
             }
@@ -139,19 +139,19 @@ internal static class LabelTexture
             if (count > 0)
             {
                 Diag.Once(
-                    $"[Jukebox] label applied: tape={CassetteBay.Short(tapeId)} " +
+                    $"[SPTapes] label applied: tape={CassetteBay.Short(tapeId)} " +
                     $"shell={shell} renderers={count} via {hook}");
             }
             else
             {
                 Diag.Once(
-                    $"[Jukebox] label: model of tape {CassetteBay.Short(tapeId)} " +
+                    $"[SPTapes] label: model of tape {CassetteBay.Short(tapeId)} " +
                     $"has no unlabeled tape renderer ({hook})");
             }
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] label apply failed via {hook}: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] label apply failed via {hook}: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -268,7 +268,7 @@ internal static class LabelTexture
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] label renderer pass failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] label renderer pass failed: {ex.GetType().Name}: {ex.Message}");
         }
 
         return count;
@@ -339,7 +339,7 @@ internal static class LabelTexture
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] label texture upload failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] label texture upload failed: {ex.GetType().Name}: {ex.Message}");
             return null;
         }
     }
@@ -399,7 +399,7 @@ internal static class LabelTexture
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] label draw failed for {CassetteBay.Short(tapeId)}: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] label draw failed for {CassetteBay.Short(tapeId)}: {ex.GetType().Name}: {ex.Message}");
         }
 
         return pixels;
@@ -417,7 +417,7 @@ internal static class LabelTexture
         var bytes = Resource(shell + "_base.bin");
         if (bytes == null || bytes.Length != Size * Size * 3)
         {
-            Diag.Once($"[Jukebox] label base '{shell}' missing or wrong size");
+            Diag.Once($"[SPTapes] label base '{shell}' missing or wrong size");
             return null;
         }
 
@@ -460,7 +460,7 @@ internal static class LabelTexture
             using var stream = typeof(LabelTexture).Assembly.GetManifestResourceStream(ResourcePrefix + file);
             if (stream == null)
             {
-                Diag.Once($"[Jukebox] label resource missing: {file}");
+                Diag.Once($"[SPTapes] label resource missing: {file}");
                 return null;
             }
 
@@ -470,7 +470,7 @@ internal static class LabelTexture
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] label resource read failed ({file}): {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] label resource read failed ({file}): {ex.GetType().Name}: {ex.Message}");
             return null;
         }
     }

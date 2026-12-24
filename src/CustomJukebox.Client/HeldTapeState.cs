@@ -180,7 +180,7 @@ internal static class HeldTapeState
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] server tape state lookup failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] server tape state lookup failed: {ex.GetType().Name}: {ex.Message}");
             return false;
         }
     }
@@ -257,7 +257,7 @@ internal static class HeldTapeState
             WriteJournal();
 
             Diag.Always(
-                $"[Jukebox] tape state queued: {CassetteBay.Short(entry.RecorderId)} " +
+                $"[SPTapes] tape state queued: {CassetteBay.Short(entry.RecorderId)} " +
                 $"{(held ? HeldState : FreeState)} {entry.TrackKey} {entry.TapeItemId}");
 
             // Nothing waits for the answer. The sequence number makes a report
@@ -267,7 +267,7 @@ internal static class HeldTapeState
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] tape state report failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] tape state report failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -302,7 +302,7 @@ internal static class HeldTapeState
             catch (Exception ex)
             {
                 _sender = null;
-                Diag.Warn($"[Jukebox] tape state sender not started: {ex.GetType().Name}: {ex.Message}");
+                Diag.Warn($"[SPTapes] tape state sender not started: {ex.GetType().Name}: {ex.Message}");
             }
         }
 
@@ -329,7 +329,7 @@ internal static class HeldTapeState
             }
             catch (Exception ex)
             {
-                Diag.Once($"[Jukebox] tape state sender threw: {ex.GetType().Name}: {ex.Message}");
+                Diag.Once($"[SPTapes] tape state sender threw: {ex.GetType().Name}: {ex.Message}");
             }
         }
     }
@@ -352,7 +352,7 @@ internal static class HeldTapeState
             using var response = Client().GetAsync(url).GetAwaiter().GetResult();
             if (!response.IsSuccessStatusCode)
             {
-                Diag.Once($"[Jukebox] tape state list answered {(int)response.StatusCode} {response.StatusCode}");
+                Diag.Once($"[SPTapes] tape state list answered {(int)response.StatusCode} {response.StatusCode}");
                 NoteReadFailure();
                 return;
             }
@@ -395,16 +395,16 @@ internal static class HeldTapeState
 
             if (changed || lines.Count > 0)
             {
-                Diag.Always($"[Jukebox] tape state read from the server: {lines.Count} recorder(s)");
+                Diag.Always($"[SPTapes] tape state read from the server: {lines.Count} recorder(s)");
             }
             else
             {
-                Diag.Once("[Jukebox] tape state read from the server: no recorders");
+                Diag.Once("[SPTapes] tape state read from the server: no recorders");
             }
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] tape state list failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] tape state list failed: {ex.GetType().Name}: {ex.Message}");
             NoteReadFailure();
         }
         finally
@@ -499,7 +499,7 @@ internal static class HeldTapeState
         if (sent > 0)
         {
             _lastFailure = 0;
-            Diag.Always($"[Jukebox] tape state reported: {sent} recorder(s)");
+            Diag.Always($"[SPTapes] tape state reported: {sent} recorder(s)");
         }
         else if (batch.Count > 0)
         {
@@ -529,7 +529,7 @@ internal static class HeldTapeState
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] tape state post failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] tape state post failed: {ex.GetType().Name}: {ex.Message}");
             return false;
         }
     }
@@ -559,7 +559,7 @@ internal static class HeldTapeState
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] certificate validation could not be relaxed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] certificate validation could not be relaxed: {ex.GetType().Name}: {ex.Message}");
         }
 
         _http = new HttpClient(handler)
@@ -612,13 +612,13 @@ internal static class HeldTapeState
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] server address could not be read: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] server address could not be read: {ex.GetType().Name}: {ex.Message}");
         }
 
         // The listener is HTTPS-only; http.json has an address but no scheme.
         _base = $"https://{ip}:{port}";
         _url = _base + RoutePath;
-        Diag.Always($"[Jukebox] tape state route: {_url}");
+        Diag.Always($"[SPTapes] tape state route: {_url}");
         return _url;
     }
 
@@ -750,7 +750,7 @@ internal static class HeldTapeState
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] tape state journal path failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] tape state journal path failed: {ex.GetType().Name}: {ex.Message}");
         }
 
         return _journal;
@@ -793,7 +793,7 @@ internal static class HeldTapeState
                 }
 
                 var text = new StringBuilder();
-                text.Append("# custom jukebox: tape state waiting to be reported to the server\n");
+                text.Append("# sptapes: tape state waiting to be reported to the server\n");
 
                 foreach (var entry in pending.OrderBy(pair => pair.RecorderId, StringComparer.OrdinalIgnoreCase))
                 {
@@ -821,12 +821,12 @@ internal static class HeldTapeState
                         // The next write overwrites it.
                     }
 
-                    Diag.Once($"[Jukebox] tape state journal is locked: {path}");
+                    Diag.Once($"[SPTapes] tape state journal is locked: {path}");
                 }
             }
             catch (Exception ex)
             {
-                Diag.Once($"[Jukebox] tape state journal write failed: {ex.GetType().Name}: {ex.Message}");
+                Diag.Once($"[SPTapes] tape state journal write failed: {ex.GetType().Name}: {ex.Message}");
             }
         }
     }
@@ -860,12 +860,12 @@ internal static class HeldTapeState
 
             if (Pending.Count > 0)
             {
-                Diag.Always($"[Jukebox] tape state journal replayed: {Pending.Count} recorder(s) waiting");
+                Diag.Always($"[SPTapes] tape state journal replayed: {Pending.Count} recorder(s) waiting");
             }
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] tape state journal could not be read: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] tape state journal could not be read: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -951,7 +951,7 @@ internal static class HeldTapeState
 
         _lastFailure = now;
         Diag.Warn(
-            $"[Jukebox] tape state not reported yet ({Pending.Count} waiting): {_url ?? "server address unknown"}; " +
+            $"[SPTapes] tape state not reported yet ({Pending.Count} waiting): {_url ?? "server address unknown"}; " +
             "kept in the journal and retried");
     }
 
@@ -966,7 +966,7 @@ internal static class HeldTapeState
 
         _lastFailure = now;
         Diag.Warn(
-            $"[Jukebox] tape state list not read yet: {_url ?? "server address unknown"}; " +
+            $"[SPTapes] tape state list not read yet: {_url ?? "server address unknown"}; " +
             "retried on the next pass");
     }
 }

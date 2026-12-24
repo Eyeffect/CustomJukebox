@@ -112,7 +112,7 @@ internal static class RaidDeck
 
         if (Holds.Count > 0)
         {
-            Diag.Always("[Jukebox] raid ending: loaded tapes stay with their recorders");
+            Diag.Always("[SPTapes] raid ending: loaded tapes stay with their recorders");
         }
     }
 
@@ -138,12 +138,12 @@ internal static class RaidDeck
             hold.Home = null;
 
             Diag.Once(
-                $"[Jukebox] deck hold for recorder {CassetteBay.Short(hold.RecorderId)} " +
+                $"[SPTapes] deck hold for recorder {CassetteBay.Short(hold.RecorderId)} " +
                 "retired: the tape was handed back outside a raid");
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] deck hold retire failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] deck hold retire failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -201,7 +201,7 @@ internal static class RaidDeck
                 hold.Home = null;
 
                 Diag.Always(
-                    $"[Jukebox] recorder {CassetteBay.Short(recorderId)} carried " +
+                    $"[SPTapes] recorder {CassetteBay.Short(recorderId)} carried " +
                     $"{CassetteBay.Short(hold.PreviousTrack ?? hold.Track)} into the new raid");
             }
 
@@ -218,11 +218,11 @@ internal static class RaidDeck
             hold.Started = UnityEngine.Time.time;
             hold.Missing = false;
 
-            Diag.Once($"[Jukebox] raid play request tape={CassetteBay.Short(track)} recorder={CassetteBay.Short(recorderId)}");
+            Diag.Once($"[SPTapes] raid play request tape={CassetteBay.Short(track)} recorder={CassetteBay.Short(recorderId)}");
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] raid play request failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] raid play request failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -264,7 +264,7 @@ internal static class RaidDeck
 
                 track = retired;
                 Diag.Once(
-                    $"[Jukebox] recorder {CassetteBay.Short(hold.RecorderId)} stamp restored from the " +
+                    $"[SPTapes] recorder {CassetteBay.Short(hold.RecorderId)} stamp restored from the " +
                     $"retired deck: {CassetteBay.Short(track)}");
                 return true;
             }
@@ -293,13 +293,13 @@ internal static class RaidDeck
             track = carried;
             hold.PreviousTrack = null;
             Diag.Always(
-                $"[Jukebox] recorder {CassetteBay.Short(hold.RecorderId)} stamp restored from the deck: " +
+                $"[SPTapes] recorder {CassetteBay.Short(hold.RecorderId)} stamp restored from the deck: " +
                 $"{CassetteBay.Short(track)}");
             return true;
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] raid stamp restore failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] raid stamp restore failed: {ex.GetType().Name}: {ex.Message}");
             return false;
         }
     }
@@ -333,7 +333,7 @@ internal static class RaidDeck
             }
             catch (Exception ex)
             {
-                Diag.Warn($"[Jukebox] raid cassette pass failed: {ex.GetType().Name}: {ex.Message}");
+                Diag.Warn($"[SPTapes] raid cassette pass failed: {ex.GetType().Name}: {ex.Message}");
             }
         }
     }
@@ -363,7 +363,7 @@ internal static class RaidDeck
         {
             hold.LoggedPass = true;
             Diag.Always(
-                $"[Jukebox] raid pass start recorder={CassetteBay.Short(hold.RecorderId)} " +
+                $"[SPTapes] raid pass start recorder={CassetteBay.Short(hold.RecorderId)} " +
                 $"tape={CassetteBay.Short(desired)}");
         }
 
@@ -376,7 +376,7 @@ internal static class RaidDeck
             {
                 hold.Missing = true;
                 Diag.Always(
-                    $"[Jukebox] recorder {CassetteBay.Short(hold.RecorderId)} left the inventory " +
+                    $"[SPTapes] recorder {CassetteBay.Short(hold.RecorderId)} left the inventory " +
                     $"with tape {CassetteBay.Short(desired ?? TrackOf(hold.Detached))}");
             }
 
@@ -397,7 +397,7 @@ internal static class RaidDeck
                 stamp = hold.PreviousTrack;
                 hold.PreviousTrack = null;
                 Diag.Always(
-                    $"[Jukebox] recorder {CassetteBay.Short(hold.RecorderId)} stamp restored to " +
+                    $"[SPTapes] recorder {CassetteBay.Short(hold.RecorderId)} stamp restored to " +
                     $"{CassetteBay.Short(stamp)} from the previous raid");
             }
         }
@@ -412,12 +412,12 @@ internal static class RaidDeck
             // stop is evaluated instead of the recorder reading as empty.
             stamp = serverTrack;
             Diag.Always(
-                $"[Jukebox] recorder {CassetteBay.Short(hold.RecorderId)} stamp restored from the " +
+                $"[SPTapes] recorder {CassetteBay.Short(hold.RecorderId)} stamp restored from the " +
                 $"server: {CassetteBay.Short(stamp)}");
         }
 
         Diag.Once(
-            $"[Jukebox] raid pass recorder={CassetteBay.Short(hold.RecorderId)} " +
+            $"[SPTapes] raid pass recorder={CassetteBay.Short(hold.RecorderId)} " +
             $"track={desired ?? "<none>"} stamp={stamp ?? "<none>"} " +
             $"items={items.Count} detached={hold.Detached != null}");
 
@@ -460,7 +460,7 @@ internal static class RaidDeck
             {
                 stamp = desired;
                 Diag.Always(
-                    $"[Jukebox] recorder {CassetteBay.Short(hold.RecorderId)} stamp restored to " +
+                    $"[SPTapes] recorder {CassetteBay.Short(hold.RecorderId)} stamp restored to " +
                     $"{CassetteBay.Short(desired)}");
             }
         }
@@ -506,7 +506,7 @@ internal static class RaidDeck
         if (item == null)
         {
             Diag.Once(
-                $"[Jukebox] raid tape {CassetteBay.Short(desired)} is not in the inventory; " +
+                $"[SPTapes] raid tape {CassetteBay.Short(desired)} is not in the inventory; " +
                 $"recorder {CassetteBay.Short(hold.RecorderId)} stays empty");
             return now - hold.Started > AbandonAfter;
         }
@@ -530,7 +530,7 @@ internal static class RaidDeck
         Seat(owner, recorder, desired);
 
         Diag.Always(
-            $"[Jukebox] raid recorder {CassetteBay.Short(hold.RecorderId)} holds " +
+            $"[SPTapes] raid recorder {CassetteBay.Short(hold.RecorderId)} holds " +
             $"{CassetteBay.Short(desired)} (tape left the inventory)");
         return false;
     }
@@ -558,7 +558,7 @@ internal static class RaidDeck
                 hold.PreviousTrack = null;
 
                 Diag.Always(
-                    $"[Jukebox] recorder {CassetteBay.Short(hold.RecorderId)} freed " +
+                    $"[SPTapes] recorder {CassetteBay.Short(hold.RecorderId)} freed " +
                     $"{CassetteBay.Short(trackKey)}; the tape was never out of the inventory");
                 return true;
             }
@@ -577,7 +577,7 @@ internal static class RaidDeck
         {
             hold.Detached = item;
             Diag.Once(
-                $"[Jukebox] no free slot for tape {CassetteBay.Short(trackKey ?? TrackOf(item))}; " +
+                $"[SPTapes] no free slot for tape {CassetteBay.Short(trackKey ?? TrackOf(item))}; " +
                 $"it stays in recorder {CassetteBay.Short(hold.RecorderId)}");
             return false;
         }
@@ -591,7 +591,7 @@ internal static class RaidDeck
         hold.PreviousTrack = null;
 
         Diag.Always(
-            $"[Jukebox] raid recorder {CassetteBay.Short(hold.RecorderId)} released tape " +
+            $"[SPTapes] raid recorder {CassetteBay.Short(hold.RecorderId)} released tape " +
             $"{CassetteBay.Short(trackKey ?? TrackOf(item))}");
         return true;
     }
@@ -630,12 +630,12 @@ internal static class RaidDeck
 
             inserted[recorder] = shadow;
             Diag.Once(
-                $"[Jukebox] raid deck shows {CassetteBay.Short(track)} on recorder " +
+                $"[SPTapes] raid deck shows {CassetteBay.Short(track)} on recorder " +
                 $"{CassetteBay.Short(SafeId(recorder))}");
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] raid deck seat failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] raid deck seat failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -679,11 +679,11 @@ internal static class RaidDeck
                 inserted.Remove(key);
             }
 
-            Diag.Always($"[Jukebox] raid deck cleared recorder {CassetteBay.Short(id)}");
+            Diag.Always($"[SPTapes] raid deck cleared recorder {CassetteBay.Short(id)}");
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] raid deck unseat failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] raid deck unseat failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -725,12 +725,12 @@ internal static class RaidDeck
 
             hold.Track = null;
             Diag.Always(
-                $"[Jukebox] deck hold for recorder {CassetteBay.Short(recorderId)} stopped: " +
+                $"[SPTapes] deck hold for recorder {CassetteBay.Short(recorderId)} stopped: " +
                 "the aborted play will be released");
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] deck hold stop failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] deck hold stop failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -755,7 +755,7 @@ internal static class RaidDeck
         }
 
         Diag.Once(
-            $"[Jukebox] recorder context: controller={(owner != null ? owner.GetType().Name : "<null>")} " +
+            $"[SPTapes] recorder context: controller={(owner != null ? owner.GetType().Name : "<null>")} " +
             $"lobbyLogic={lobby}");
 
         return lobby;

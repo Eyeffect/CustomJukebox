@@ -73,6 +73,6 @@ internal static class ShadowTape
         }
 
         _lastReport = text;
-        Diag.Always($"[Jukebox] shadow tape {text}");
+        Diag.Always($"[SPTapes] shadow tape {text}");
     }
 }

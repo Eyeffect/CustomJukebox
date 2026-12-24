@@ -1,6 +1,6 @@
-# Custom Jukebox
+# SPTapes
 
-Custom Jukebox turns your own audio files into tapes for the vanilla
+SPTapes turns your own audio files into tapes for the vanilla
 **Audio recorder** in Single Player Tushonka (SPT 5.0).
 
 Drop music into a folder. Each file becomes a tape you can buy from Ragman.
@@ -8,6 +8,10 @@ The tape uses a vanilla cassette shell, and the artist and title are printed on
 its label. The recorder plays the tape in the hideout and in raids.
 
 Vanilla tapes are not changed.
+
+SPTapes is the new name for Custom Jukebox. The plugin ID, tape item IDs, config
+and install folder names are unchanged, so existing music, settings, bought
+tapes and profiles keep working.
 
 ---
 
@@ -149,7 +153,7 @@ VolumePercent = 100
 
 **Ragman does not sell my tape.**
 Check the file format and restart the server and the game. Look for a warning
-with `[CustomJukebox]` in the SPT server window. Make sure `TracksPath` points
+with `[SPTapes]` in the SPT server window. Make sure `TracksPath` points
 to the folder with your music.
 
 **A tape says "no tape" or has no name.**
@@ -170,7 +174,7 @@ the game again.
 **I need logs for a bug report.**
 The mod only logs warnings and errors. Client warnings go to the BepInEx log
 (`<SPT folder>\BepInEx\LogOutput.log`) and to
-`<SPT folder>\BepInEx\plugins\CustomJukebox\jukebox-client.log`.
+`<SPT folder>\BepInEx\plugins\CustomJukebox\sptapes-client.log`.
 Server warnings are in the SPT server window and in
 `<SPT folder>\SPT_Runtime\user\logs\`.
 

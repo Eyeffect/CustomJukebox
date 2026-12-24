@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace CustomJukebox.Client;
 
-[BepInPlugin("com.eye.customjukebox", "Custom Jukebox", "1.3.2")]
+[BepInPlugin("com.eye.customjukebox", "SPTapes", "1.4.0")]
 public class JukeboxPlugin : BasePlugin
 {
     internal static ConfigEntry<bool> PlayFallback;
@@ -97,7 +97,7 @@ public class JukeboxPlugin : BasePlugin
             }
             catch (Exception ex)
             {
-                Log.LogWarning($"[Jukebox] patch {patch.Name} not applied: {ex.GetType().Name}: {ex.Message}");
+                Log.LogWarning($"[SPTapes] patch {patch.Name} not applied: {ex.GetType().Name}: {ex.Message}");
             }
         }
     }

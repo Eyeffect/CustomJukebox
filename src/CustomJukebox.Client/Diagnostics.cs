@@ -15,7 +15,7 @@ namespace CustomJukebox.Client;
 internal static class Diag
 {
     /// <summary>Names this build in the log header and in the trace build marker.</summary>
-    internal const string Build = "1.3.2";
+    internal const string Build = "1.4.0";
 
     /// <summary>
     /// A log of our own, appended across launches. BepInEx rewrites its log when
@@ -133,11 +133,11 @@ internal static class Diag
             var folder = System.IO.Path.Combine(BepInEx.Paths.PluginPath, "CustomJukebox");
             System.IO.Directory.CreateDirectory(folder);
 
-            var path = System.IO.Path.Combine(folder, "jukebox-client.log");
+            var path = System.IO.Path.Combine(folder, "sptapes-client.log");
             var file = new System.IO.FileInfo(path);
             if (file.Exists && file.Length > MaxLogBytes)
             {
-                var previous = System.IO.Path.Combine(folder, "jukebox-client.previous.log");
+                var previous = System.IO.Path.Combine(folder, "sptapes-client.previous.log");
                 System.IO.File.Delete(previous);
                 System.IO.File.Move(path, previous);
             }
@@ -149,7 +149,7 @@ internal static class Diag
                 System.IO.FileShare.ReadWrite);
 
             _log = new System.IO.StreamWriter(stream) { AutoFlush = true };
-            _log.WriteLine($"==== {DateTime.Now:yyyy-MM-dd HH:mm:ss} custom jukebox {Build} ====");
+            _log.WriteLine($"==== {DateTime.Now:yyyy-MM-dd HH:mm:ss} SPTapes {Build} ====");
             return _log;
         }
         catch
@@ -176,7 +176,7 @@ internal static class RecorderPanelPlayDiag
         }
         catch (Exception ex)
         {
-            Diag.Warn($"[Jukebox] recorder play hook failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Warn($"[SPTapes] recorder play hook failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 }

@@ -106,7 +106,7 @@ internal static class TapeLocalizedNameByIdPatch
             return;
         }
 
-        Diag.Once($"[Jukebox] tape name '{__result}' -> '{title}'");
+        Diag.Once($"[SPTapes] tape name '{__result}' -> '{title}'");
         __result = title;
     }
 }
@@ -143,7 +143,7 @@ internal static class TapeLocalizedValuePatch
             return;
         }
 
-        Diag.Once($"[Jukebox] locale key '{id}' -> '{title}'");
+        Diag.Once($"[SPTapes] locale key '{id}' -> '{title}'");
         __result = title;
     }
 }

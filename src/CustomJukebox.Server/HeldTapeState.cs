@@ -315,7 +315,7 @@ internal static class HeldTapeState
             }
             catch (Exception ex)
             {
-                JukeboxTapeIds.Log?.Warning($"[CustomJukebox] tape state apply ({where}) failed: {ex.Message}");
+                JukeboxTapeIds.Log?.Warning($"[SPTapes] tape state apply ({where}) failed: {ex.Message}");
             }
         }
     }
@@ -547,7 +547,7 @@ internal static class HeldTapeState
         if (!JukeboxTapeIds.IsTape(trackKey))
         {
             JukeboxTapeIds.Log?.Warning(
-                $"[CustomJukebox] cannot rebuild tape {trackKey}: not a known tape template");
+                $"[SPTapes] cannot rebuild tape {trackKey}: not a known tape template");
             return null;
         }
 
@@ -656,7 +656,7 @@ internal static class HeldTapeState
     private static void WriteStateFile(string dir, Dictionary<string, Entry> state)
     {
         var text = new System.Text.StringBuilder();
-        text.Append("# custom jukebox: <recorderId> <hold|free> <trackKey|-> <tapeItemId|-> <seq>\n");
+        text.Append("# sptapes: <recorderId> <hold|free> <trackKey|-> <tapeItemId|-> <seq>\n");
 
         foreach (var pair in state.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
         {
@@ -689,11 +689,11 @@ internal static class HeldTapeState
             }
 
             JukeboxTapeIds.Log?.Warning(
-                $"[CustomJukebox] tape state file is locked; {MailboxFile} keeps the previous state");
+                $"[SPTapes] tape state file is locked; {MailboxFile} keeps the previous state");
         }
         catch (Exception ex)
         {
-            JukeboxTapeIds.Log?.Warning($"[CustomJukebox] tape state file write failed: {ex.Message}");
+            JukeboxTapeIds.Log?.Warning($"[SPTapes] tape state file write failed: {ex.Message}");
         }
     }
 
@@ -746,7 +746,7 @@ internal static class HeldTapeState
     private static void WriteLedger(string dir, Dictionary<string, Applied> ledger)
     {
         var text = new System.Text.StringBuilder();
-        text.Append("# custom jukebox: recorder id, sequence, and the tape state written into the profile\n");
+        text.Append("# sptapes: recorder id, sequence, and the tape state written into the profile\n");
 
         foreach (var pair in ledger)
         {
@@ -795,7 +795,7 @@ internal static class HeldTapeSaveHook
         }
         catch (Exception ex)
         {
-            JukeboxTapeIds.Log?.Warning($"[CustomJukebox] tape state save hook failed: {ex.Message}");
+            JukeboxTapeIds.Log?.Warning($"[SPTapes] tape state save hook failed: {ex.Message}");
         }
     }
 }

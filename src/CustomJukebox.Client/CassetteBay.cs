@@ -100,7 +100,7 @@ internal static class CassetteBay
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] cassette register failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] cassette register failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -138,7 +138,7 @@ internal static class CassetteBay
             if (stamp == null)
             {
                 Diag.Once(
-                    $"[Jukebox] prepare recorder {Short(recorder)}: no stamp and no server hold");
+                    $"[SPTapes] prepare recorder {Short(recorder)}: no stamp and no server hold");
                 return;
             }
 
@@ -146,7 +146,7 @@ internal static class CassetteBay
             if (shadow == null)
             {
                 Diag.Once(
-                    $"[Jukebox] prepare recorder {Short(recorder)}: no stand-in tape for {Short(stamp)}");
+                    $"[SPTapes] prepare recorder {Short(recorder)}: no stand-in tape for {Short(stamp)}");
                 return;
             }
 
@@ -158,11 +158,11 @@ internal static class CassetteBay
                 track.SeenLoaded = true;
             }
 
-            Diag.Always($"[Jukebox] recorder {Short(recorder)} seated stamped tape {Short(stamp)}");
+            Diag.Always($"[SPTapes] recorder {Short(recorder)} seated stamped tape {Short(stamp)}");
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] cassette prepare failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] cassette prepare failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -190,12 +190,12 @@ internal static class CassetteBay
 
             inserted = new Il2CppSystem.Collections.Generic.Dictionary<RecorderItem, TapeItem>();
             controller._insertedTapes = inserted;
-            Diag.Once("[Jukebox] created the recorder inserted-tape map");
+            Diag.Once("[SPTapes] created the recorder inserted-tape map");
             return controller._insertedTapes;
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] inserted-tape map failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] inserted-tape map failed: {ex.GetType().Name}: {ex.Message}");
             return null;
         }
     }
@@ -241,12 +241,12 @@ internal static class CassetteBay
 
             inserted[recorder] = shadow;
             Diag.Always(
-                $"[Jukebox] recorder {Short(recorder)} seated carried tape {Short(stamp)} for the panel");
+                $"[SPTapes] recorder {Short(recorder)} seated carried tape {Short(stamp)} for the panel");
             return shadow;
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] panel seat failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] panel seat failed: {ex.GetType().Name}: {ex.Message}");
             return null;
         }
     }
@@ -299,12 +299,12 @@ internal static class CassetteBay
             inserted[recorder] = shadow;
 
             Diag.Always(
-                $"[Jukebox] recorder {Short(recorder)} staged dropped tape {Short(trackKey)}");
+                $"[SPTapes] recorder {Short(recorder)} staged dropped tape {Short(trackKey)}");
             return shadow;
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] tape stage failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] tape stage failed: {ex.GetType().Name}: {ex.Message}");
             return null;
         }
     }
@@ -343,7 +343,7 @@ internal static class CassetteBay
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] carried tape read failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] carried tape read failed: {ex.GetType().Name}: {ex.Message}");
             return false;
         }
     }
@@ -430,13 +430,13 @@ internal static class CassetteBay
                 // A recorder with neither a tag nor a server record is empty:
                 // nothing was ever loaded, or the tape was handed back.
                 Diag.Once(
-                    $"[Jukebox] recorder {Short(recorder)} carries no tape " +
+                    $"[SPTapes] recorder {Short(recorder)} carries no tape " +
                     $"(no stamp, server has no hold; profile id {recorder.Id})");
             }
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] stamp upgrade failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] stamp upgrade failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -495,12 +495,12 @@ internal static class CassetteBay
 
             track = trackKey;
             Diag.Once(
-                $"[Jukebox] recorder {Short(recorder)} stamp restored from the server: {Short(track)}");
+                $"[SPTapes] recorder {Short(recorder)} stamp restored from the server: {Short(track)}");
             return true;
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] server stamp restore failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] server stamp restore failed: {ex.GetType().Name}: {ex.Message}");
             return false;
         }
     }
@@ -531,7 +531,7 @@ internal static class CassetteBay
 
         if (CassetteStamp.Write(recorder, track))
         {
-            Diag.Once($"[Jukebox] recorder {Short(recorder)} stamp rewritten as '{name}'");
+            Diag.Once($"[SPTapes] recorder {Short(recorder)} stamp rewritten as '{name}'");
         }
     }
 
@@ -556,7 +556,7 @@ internal static class CassetteBay
         Invalidate();
         _upgradeController = null;
 
-        Diag.Always($"[Jukebox] released {dropped} recorder session(s) at the end of the raid");
+        Diag.Always($"[SPTapes] released {dropped} recorder session(s) at the end of the raid");
     }
 
     /// <summary>Per-frame pass, throttled.</summary>
@@ -575,7 +575,7 @@ internal static class CassetteBay
             {
                 // The screen may belong to a scene that is already gone.
                 _upgradeController = null;
-                Diag.Once($"[Jukebox] stamp repair after a server read failed: {ex.GetType().Name}: {ex.Message}");
+                Diag.Once($"[SPTapes] stamp repair after a server read failed: {ex.GetType().Name}: {ex.Message}");
             }
         }
 
@@ -608,7 +608,7 @@ internal static class CassetteBay
             }
             catch (Exception ex)
             {
-                Diag.Once($"[Jukebox] cassette pass failed: {ex.GetType().Name}: {ex.Message}");
+                Diag.Once($"[SPTapes] cassette pass failed: {ex.GetType().Name}: {ex.Message}");
             }
         }
     }
@@ -618,7 +618,7 @@ internal static class CassetteBay
         var controller = session.Controller;
         var itemController = controller._controller;
 
-        Diag.Once($"[Jukebox] cassette controller type={itemController.GetType().Name}");
+        Diag.Once($"[SPTapes] cassette controller type={itemController.GetType().Name}");
 
         // A raid recorder is driven by RaidDeck: the player plays a tape and the
         // game reports the stop. Both reconcilers moving the same tape fought
@@ -680,7 +680,7 @@ internal static class CassetteBay
             }
             catch (Exception ex)
             {
-                Diag.Once($"[Jukebox] recorder {Short(entry.Value)} failed: {ex.GetType().Name}: {ex.Message}");
+                Diag.Once($"[SPTapes] recorder {Short(entry.Value)} failed: {ex.GetType().Name}: {ex.Message}");
             }
         }
     }
@@ -732,7 +732,7 @@ internal static class CassetteBay
                     // The deck reports a tape that is not in the inventory. Do
                     // not stamp a recorder we could not take the tape out of.
                     Diag.Once(
-                        $"[Jukebox] recorder {Short(recorder)} reports tape {Short(tape.Id.ToString())} " +
+                        $"[SPTapes] recorder {Short(recorder)} reports tape {Short(tape.Id.ToString())} " +
                         "that is not in the inventory");
                     return;
                 }
@@ -763,7 +763,7 @@ internal static class CassetteBay
             track.SeenLoaded = true;
 
             Diag.Always(
-                $"[Jukebox] recorder {Short(recorder)} holds {Short(live)}" +
+                $"[SPTapes] recorder {Short(recorder)} holds {Short(live)}" +
                 (stamp != null ? $" (returned {Short(stamp)})" : " (tape left the inventory)"));
             return;
         }
@@ -794,7 +794,7 @@ internal static class CassetteBay
 
             inserted[recorder] = shadow;
             track.SeenLoaded = true;
-            Diag.Always($"[Jukebox] recorder {Short(recorder)} seated stamped tape {Short(stamp)}");
+            Diag.Always($"[SPTapes] recorder {Short(recorder)} seated stamped tape {Short(stamp)}");
             return;
         }
 
@@ -826,7 +826,7 @@ internal static class CassetteBay
                 track.SeenLoaded = false;
                 RaidDeck.HandedBack(recorder);
                 Diag.Always(
-                    $"[Jukebox] recorder {Short(recorder)} freed {Short(trackKey)}; " +
+                    $"[SPTapes] recorder {Short(recorder)} freed {Short(trackKey)}; " +
                     "the tape was never out of the inventory");
                 return true;
             }
@@ -836,7 +836,7 @@ internal static class CassetteBay
 
         if (item == null)
         {
-            Diag.Once($"[Jukebox] cannot rebuild tape {Short(trackKey)} for recorder {Short(recorder)}");
+            Diag.Once($"[SPTapes] cannot rebuild tape {Short(trackKey)} for recorder {Short(recorder)}");
             return false;
         }
 
@@ -844,7 +844,7 @@ internal static class CassetteBay
         {
             track.Held = item;
             Diag.Once(
-                $"[Jukebox] no free slot for tape {Short(trackKey)}; " +
+                $"[SPTapes] no free slot for tape {Short(trackKey)}; " +
                 $"it stays in recorder {Short(recorder)}");
             return false;
         }
@@ -856,7 +856,7 @@ internal static class CassetteBay
         // the raid that carried it here no longer describes it.
         RaidDeck.HandedBack(recorder);
 
-        Diag.Always($"[Jukebox] recorder {Short(recorder)} released tape {Short(trackKey)}");
+        Diag.Always($"[SPTapes] recorder {Short(recorder)} released tape {Short(trackKey)}");
         return true;
     }
 

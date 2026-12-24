@@ -30,7 +30,7 @@ internal static class LabelCreateItemCameraHook
                 return;
             }
 
-            Diag.Once("[Jukebox] label hook: ObjectsFactory.CreateItem(Item,ECameraType,IPlayer,bool) fired for a mod tape");
+            Diag.Once("[SPTapes] label hook: ObjectsFactory.CreateItem(Item,ECameraType,IPlayer,bool) fired for a mod tape");
 
             if (__result != null)
             {
@@ -39,7 +39,7 @@ internal static class LabelCreateItemCameraHook
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] label hook CreateItem(Item,ECameraType,IPlayer,bool) failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] label hook CreateItem(Item,ECameraType,IPlayer,bool) failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 }

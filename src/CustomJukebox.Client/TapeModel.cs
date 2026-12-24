@@ -77,14 +77,14 @@ internal static class TapeModel
             var keys = Keys(tape);
             if (keys.Count == 0)
             {
-                Diag.Once("[Jukebox] tape model: the tape has no prefab path");
+                Diag.Once("[SPTapes] tape model: the tape has no prefab path");
                 return;
             }
 
             var assets = Assets();
             if (assets == null)
             {
-                Diag.Once("[Jukebox] tape model: no assets system in this scene");
+                Diag.Once("[SPTapes] tape model: no assets system in this scene");
                 return;
             }
 
@@ -111,7 +111,7 @@ internal static class TapeModel
             {
                 // Nothing was retained, so nothing is marked: the next attempt
                 // asks again instead of the tape staying modelless.
-                Diag.Once("[Jukebox] tape model: the assets system returned no token");
+                Diag.Once("[SPTapes] tape model: the assets system returned no token");
                 return;
             }
 
@@ -122,12 +122,12 @@ internal static class TapeModel
             }
 
             Diag.Always(
-                $"[Jukebox] tape model: retained {wanted.Count} bundle(s): " +
+                $"[SPTapes] tape model: retained {wanted.Count} bundle(s): " +
                 string.Join(", ", wanted.ToArray()));
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] tape model request failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] tape model request failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -163,7 +163,7 @@ internal static class TapeModel
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] tape model check failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] tape model check failed: {ex.GetType().Name}: {ex.Message}");
             return false;
         }
     }
@@ -181,7 +181,7 @@ internal static class TapeModel
 
         _vanillaFailed = true;
         Diag.Warn(
-            $"[Jukebox] the hands setup threw for tape {CassetteBay.Short(tapeId)} even with its bundle: " +
+            $"[SPTapes] the hands setup threw for tape {CassetteBay.Short(tapeId)} even with its bundle: " +
             "the hands object is skipped for the rest of the scene");
     }
 
@@ -196,7 +196,7 @@ internal static class TapeModel
 
         if (released > 0)
         {
-            Diag.Always($"[Jukebox] released {released} tape model token(s) with the scene");
+            Diag.Always($"[SPTapes] released {released} tape model token(s) with the scene");
         }
     }
 
@@ -211,7 +211,7 @@ internal static class TapeModel
         {
             var released = ReleaseTokens();
             Diag.Always(
-                $"[Jukebox] tape model: new scene, released {released} token(s) from the previous one");
+                $"[SPTapes] tape model: new scene, released {released} token(s) from the previous one");
         }
 
         _assets = assets;

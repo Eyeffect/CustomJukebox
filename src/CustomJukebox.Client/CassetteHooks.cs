@@ -37,7 +37,7 @@ internal static class InventoryScreenStampHook
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] inventory stamp hook failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] inventory stamp hook failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 }
@@ -105,7 +105,7 @@ internal static class RecorderHandlerCassetteHook
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] recorder handler hook failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] recorder handler hook failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 }
@@ -148,7 +148,7 @@ internal static class RaidPlayTapeHook
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] raid play hook failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] raid play hook failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 }

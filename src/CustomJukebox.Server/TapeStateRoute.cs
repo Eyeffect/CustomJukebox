@@ -68,7 +68,7 @@ public static class TapeStateRoute
         }
         catch (Exception ex)
         {
-            JukeboxTapeIds.Log?.Warning($"[CustomJukebox] tape state route failed: {ex.Message}");
+            JukeboxTapeIds.Log?.Warning($"[SPTapes] tape state route failed: {ex.Message}");
             return new ValueTask<object>($"err {ex.GetType().Name}: {ex.Message}");
         }
     }
@@ -90,7 +90,7 @@ public static class TapeStateRoute
             var reports = HeldTapeState.Reports();
             var text = new StringBuilder(reports.Count * 64 + 96);
 
-            text.Append("# custom jukebox: <recorderId> <hold|free> <trackKey|-> <tapeItemId|-> <seq>\n");
+            text.Append("# sptapes: <recorderId> <hold|free> <trackKey|-> <tapeItemId|-> <seq>\n");
 
             foreach (var report in reports)
             {
@@ -105,7 +105,7 @@ public static class TapeStateRoute
         }
         catch (Exception ex)
         {
-            JukeboxTapeIds.Log?.Warning($"[CustomJukebox] tape list route failed: {ex.Message}");
+            JukeboxTapeIds.Log?.Warning($"[SPTapes] tape list route failed: {ex.Message}");
             return new ValueTask<object>($"err {ex.GetType().Name}: {ex.Message}");
         }
     }

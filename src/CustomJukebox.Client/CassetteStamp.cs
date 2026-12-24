@@ -65,7 +65,7 @@ internal static class CassetteStamp
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] stamp read failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] stamp read failed: {ex.GetType().Name}: {ex.Message}");
             return null;
         }
     }
@@ -105,7 +105,7 @@ internal static class CassetteStamp
                 // No track name means the tracks folder no longer holds this
                 // file. Without a readable stamp the recorder would hold a tape
                 // nobody can name; the caller keeps the tape in the inventory.
-                Diag.Once($"[Jukebox] no track name for tape {CassetteBay.Short(trackKey)}; not stamping");
+                Diag.Once($"[SPTapes] no track name for tape {CassetteBay.Short(trackKey)}; not stamping");
                 return false;
             }
 
@@ -122,12 +122,12 @@ internal static class CassetteStamp
             if (!_formatReported)
             {
                 _formatReported = true;
-                Diag.Always($"[Jukebox] recorder stamp '{name}'");
+                Diag.Always($"[SPTapes] recorder stamp '{name}'");
             }
 
             if (!string.Equals(tag.Name, name, StringComparison.Ordinal))
             {
-                Diag.Once($"[Jukebox] stamp '{name}' did not stick (stored '{tag.Name}')");
+                Diag.Once($"[SPTapes] stamp '{name}' did not stick (stored '{tag.Name}')");
                 return false;
             }
 
@@ -143,7 +143,7 @@ internal static class CassetteStamp
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] stamp write failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] stamp write failed: {ex.GetType().Name}: {ex.Message}");
             return false;
         }
     }
@@ -191,7 +191,7 @@ internal static class CassetteStamp
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] stamp clear failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] stamp clear failed: {ex.GetType().Name}: {ex.Message}");
             return false;
         }
     }

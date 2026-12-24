@@ -23,7 +23,7 @@ internal static class TapeFactory
         }
 
         _factory = factory;
-        Diag.Once("[Jukebox] item factory captured");
+        Diag.Once("[SPTapes] item factory captured");
     }
 
     internal static ItemTemplate Template(string trackKey)
@@ -51,21 +51,21 @@ internal static class TapeFactory
         {
             if (_factory == null || Template(trackKey) == null)
             {
-                Diag.Once($"[Jukebox] cannot build tape {Short(trackKey)}: item factory or template missing");
+                Diag.Once($"[SPTapes] cannot build tape {Short(trackKey)}: item factory or template missing");
                 return null;
             }
 
             var item = _factory.CreateItem(MongoID.Generate().ToString(), trackKey, null);
             if (item == null)
             {
-                Diag.Once($"[Jukebox] item factory returned no item for tape {Short(trackKey)}");
+                Diag.Once($"[SPTapes] item factory returned no item for tape {Short(trackKey)}");
             }
 
             return item;
         }
         catch (Exception ex)
         {
-            Diag.Warn($"[Jukebox] tape creation failed for {Short(trackKey)}: {ex.GetType().Name}: {ex.Message}");
+            Diag.Warn($"[SPTapes] tape creation failed for {Short(trackKey)}: {ex.GetType().Name}: {ex.Message}");
             return null;
         }
     }
@@ -86,7 +86,7 @@ internal static class TapeFactory
             var template = Template(trackKey);
             if (template == null)
             {
-                Diag.Once($"[Jukebox] cannot seat tape {Short(trackKey)}: template missing");
+                Diag.Once($"[SPTapes] cannot seat tape {Short(trackKey)}: template missing");
                 return null;
             }
 
@@ -105,7 +105,7 @@ internal static class TapeFactory
         }
         catch (Exception ex)
         {
-            Diag.Warn($"[Jukebox] shadow tape failed for {Short(trackKey)}: {ex.GetType().Name}: {ex.Message}");
+            Diag.Warn($"[SPTapes] shadow tape failed for {Short(trackKey)}: {ex.GetType().Name}: {ex.Message}");
             return null;
         }
     }

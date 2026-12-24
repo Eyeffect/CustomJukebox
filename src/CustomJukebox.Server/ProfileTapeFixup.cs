@@ -44,7 +44,7 @@ internal static class ProfileTapeFixup
         }
         catch (Exception ex)
         {
-            JukeboxTapeIds.Log?.Warning($"[CustomJukebox] tape profile fixup failed: {ex.Message}");
+            JukeboxTapeIds.Log?.Warning($"[SPTapes] tape profile fixup failed: {ex.Message}");
         }
     }
 
@@ -57,7 +57,7 @@ internal static class ProfileTapeFixup
         }
         catch (Exception ex)
         {
-            JukeboxTapeIds.Log?.Warning($"[CustomJukebox] tape placement failed: {ex.Message}");
+            JukeboxTapeIds.Log?.Warning($"[SPTapes] tape placement failed: {ex.Message}");
         }
     }
 
@@ -174,7 +174,7 @@ internal static class ProfileTapeFixup
             if (spot == null)
             {
                 JukeboxTapeIds.Log?.Warning(
-                    $"[CustomJukebox] no free stash cell for tape {item.Id}, it stays unplaced");
+                    $"[SPTapes] no free stash cell for tape {item.Id}, it stays unplaced");
                 continue;
             }
 

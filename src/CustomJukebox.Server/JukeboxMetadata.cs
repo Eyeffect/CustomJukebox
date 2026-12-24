@@ -11,14 +11,14 @@ namespace CustomJukebox.Server;
 public class JukeboxMetadata : IModMetadata
 {
     public string ModGuid { get; init; } = "com.eye.customjukebox";
-    public string Name { get; init; } = "Custom Jukebox";
+    public string Name { get; init; } = "SPTapes";
     public string Author { get; init; } = "Eyeffect";
     public List<string> Contributors { get; init; } = new();
-    public SemanticVersioning.Version Version { get; init; } = new(1, 3, 2);
+    public SemanticVersioning.Version Version { get; init; } = new(1, 4, 0);
     public SemanticVersioning.Range SptVersion { get; init; } = new(">=4.0.0");
     public bool HasPrepatcher { get; init; }
     public List<string> Incompatibilities { get; init; } = new();
     public Dictionary<string, SemanticVersioning.Range> ModDependencies { get; init; } = new();
-    public string Url { get; init; } = "";
+    public string Url { get; init; } = "https://github.com/Eyeffect/SPTapes";
     public string License { get; init; } = "MIT";
 }

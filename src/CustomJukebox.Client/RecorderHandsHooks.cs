@@ -39,7 +39,7 @@ internal static class RecorderHandsTapeObjectHook
                 // The bundle is here; the vanilla setup itself threw for this
                 // tape earlier in the scene. Running it again would throw again.
                 Diag.Once(
-                    $"[Jukebox] tape {CassetteBay.Short(tapeId)}: the hands setup already failed " +
+                    $"[SPTapes] tape {CassetteBay.Short(tapeId)}: the hands setup already failed " +
                     "in this scene, the hands object stays skipped");
                 return false;
             }
@@ -47,7 +47,7 @@ internal static class RecorderHandsTapeObjectHook
             if (TapeModel.IsLoaded(tapeItem))
             {
                 Diag.Once(
-                    $"[Jukebox] tape {CassetteBay.Short(tapeId)} has a model: " +
+                    $"[SPTapes] tape {CassetteBay.Short(tapeId)} has a model: " +
                     "the hands object is built");
                 return true;
             }
@@ -56,7 +56,7 @@ internal static class RecorderHandsTapeObjectHook
             // and keep this one from aborting the hands setup.
             TapeModel.Preload(tapeItem);
             Diag.Once(
-                $"[Jukebox] tape {CassetteBay.Short(tapeId)} has no model: " +
+                $"[SPTapes] tape {CassetteBay.Short(tapeId)} has no model: " +
                 "the hands object is skipped");
             return false;
         }
@@ -83,7 +83,7 @@ internal static class RecorderHandsTapeObjectHook
                 return;
             }
 
-            Diag.Once("[Jukebox] label hook: RecorderHandsController.SetTapeObject fired for a mod tape");
+            Diag.Once("[SPTapes] label hook: RecorderHandsController.SetTapeObject fired for a mod tape");
 
             if (!__runOriginal || __instance == null)
             {
@@ -98,7 +98,7 @@ internal static class RecorderHandsTapeObjectHook
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] label hook SetTapeObject failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] label hook SetTapeObject failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 

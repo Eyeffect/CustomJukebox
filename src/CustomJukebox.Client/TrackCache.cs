@@ -112,7 +112,7 @@ internal static class TrackCache
 
             if (match != null)
             {
-                Diag.Once($"[Jukebox] name '{name}' matches more than one track, leaving it unresolved");
+                Diag.Once($"[SPTapes] name '{name}' matches more than one track, leaving it unresolved");
                 return null;
             }
 
@@ -247,7 +247,7 @@ internal static class TrackCache
 
         if (string.IsNullOrEmpty(TracksFolder) || !Directory.Exists(TracksFolder))
         {
-            Log?.LogWarning($"[Jukebox] tracks folder missing: {TracksFolder}");
+            Log?.LogWarning($"[SPTapes] tracks folder missing: {TracksFolder}");
             return;
         }
 
@@ -348,7 +348,7 @@ internal static class TrackCache
             Queue.Add(load);
         }
 
-        Diag.Always($"[Jukebox] decoding {load.File} -> {tapeId}{(urgent ? " (playback)" : string.Empty)}");
+        Diag.Always($"[SPTapes] decoding {load.File} -> {tapeId}{(urgent ? " (playback)" : string.Empty)}");
     }
 
     private static void Promote(string tapeId)
@@ -414,16 +414,16 @@ internal static class TrackCache
         if (pending.Job.IsFaulted)
         {
             var error = pending.Job.Exception?.GetBaseException().Message;
-            Log?.LogError($"[Jukebox] failed to decode {pending.File}: {error}");
-            Diag.Warn($"[Jukebox] failed to decode {pending.File}: {error}");
+            Log?.LogError($"[SPTapes] failed to decode {pending.File}: {error}");
+            Diag.Warn($"[SPTapes] failed to decode {pending.File}: {error}");
             return;
         }
 
         var decoded = pending.Job.Result;
         if (decoded == null || decoded.Error != null || decoded.Samples == null || decoded.Samples.Length == 0)
         {
-            Log?.LogError($"[Jukebox] failed to decode {pending.File}: {decoded?.Error ?? "no samples"}");
-            Diag.Warn($"[Jukebox] failed to decode {pending.File}: {decoded?.Error ?? "no samples"}");
+            Log?.LogError($"[SPTapes] failed to decode {pending.File}: {decoded?.Error ?? "no samples"}");
+            Diag.Warn($"[SPTapes] failed to decode {pending.File}: {decoded?.Error ?? "no samples"}");
             return;
         }
 
@@ -454,7 +454,7 @@ internal static class TrackCache
             if (frames > maxFrames)
             {
                 Log?.LogWarning(
-                    $"[Jukebox] {pending.File} is longer than {MaxMinutes} min, playing the first {MaxMinutes} min only");
+                    $"[SPTapes] {pending.File} is longer than {MaxMinutes} min, playing the first {MaxMinutes} min only");
 
                 frames = maxFrames;
                 var trimmed = new float[frames * channels];
@@ -465,7 +465,7 @@ internal static class TrackCache
             var clip = AudioClip.Create(pending.Key, frames, channels, decoded.SampleRate, false);
             if (clip == null)
             {
-                Log?.LogError($"[Jukebox] AudioClip.Create returned null for {pending.File}");
+                Log?.LogError($"[SPTapes] AudioClip.Create returned null for {pending.File}");
                 return false;
             }
 
@@ -481,7 +481,7 @@ internal static class TrackCache
             RegisterAllWithGame(null);
 
             Diag.Always(
-                $"[Jukebox] ready: {pending.File} -> {pending.Key} " +
+                $"[SPTapes] ready: {pending.File} -> {pending.Key} " +
                 $"({clip.length:F1}s, {decoded.SampleRate} Hz, {channels} ch)");
 
             EnforceBudget();
@@ -489,7 +489,7 @@ internal static class TrackCache
         }
         catch (Exception ex)
         {
-            Log?.LogError($"[Jukebox] failed to build AudioClip for {pending.File}: {ex.Message}");
+            Log?.LogError($"[SPTapes] failed to build AudioClip for {pending.File}: {ex.Message}");
             return false;
         }
     }
@@ -553,8 +553,8 @@ internal static class TrackCache
                 {
                     Queue.Insert(0, load);
                     Pending.Add(tapeId);
-                    Log?.LogWarning($"[Jukebox] {tapeId} is still decoding, try again in a moment");
-                    Diag.Always($"[Jukebox] {CassetteBay.Short(tapeId)} is still decoding, try again in a moment");
+                    Log?.LogWarning($"[SPTapes] {tapeId} is still decoding, try again in a moment");
+                    Diag.Always($"[SPTapes] {CassetteBay.Short(tapeId)} is still decoding, try again in a moment");
                     return false;
                 }
             }
@@ -583,12 +583,12 @@ internal static class TrackCache
 
             var elapsed = (int)((UnityEngine.Time.realtimeSinceStartup - started) * 1000f);
             Diag.Always(
-                $"[Jukebox] decoded {load.File} on demand for {reason} in {elapsed} ms");
+                $"[SPTapes] decoded {load.File} on demand for {reason} in {elapsed} ms");
             return true;
         }
         catch (Exception ex)
         {
-            Log?.LogError($"[Jukebox] on-demand decode of {tapeId} failed: {ex.GetType().Name}: {ex.Message}");
+            Log?.LogError($"[SPTapes] on-demand decode of {tapeId} failed: {ex.GetType().Name}: {ex.Message}");
             return false;
         }
     }
@@ -671,7 +671,7 @@ internal static class TrackCache
             var clips = collection._clips;
             if (clips == null)
             {
-                Diag.Once($"[Jukebox] tape collection has no clip list yet ({NameOf(clip)})");
+                Diag.Once($"[SPTapes] tape collection has no clip list yet ({NameOf(clip)})");
                 return;
             }
 
@@ -705,7 +705,7 @@ internal static class TrackCache
         }
         catch (Exception ex)
         {
-            Diag.Warn($"[Jukebox] could not register {NameOf(clip)} with AudioTapesCollection: {ex.Message}");
+            Diag.Warn($"[SPTapes] could not register {NameOf(clip)} with AudioTapesCollection: {ex.Message}");
         }
     }
 
@@ -725,7 +725,7 @@ internal static class TrackCache
 
         if (targets.Count == 0)
         {
-            Diag.Once("[Jukebox] no AudioTapesCollection to register clips with yet");
+            Diag.Once("[SPTapes] no AudioTapesCollection to register clips with yet");
             return;
         }
 
@@ -741,7 +741,7 @@ internal static class TrackCache
                 {
                     // Lost to a scene load: decode again instead of keeping a
                     // clip that would play nothing.
-                    Diag.Once($"[Jukebox] cached clip {pair.Key} went stale, queueing a re-decode");
+                    Diag.Once($"[SPTapes] cached clip {pair.Key} went stale, queueing a re-decode");
                     RequestDecode(pair.Key);
                 }
             }
@@ -807,7 +807,7 @@ internal static class TrackCache
             }
             catch (Exception ex)
             {
-                Diag.Warn($"[Jukebox] could not drop {tapeId} from AudioTapesCollection: {ex.Message}");
+                Diag.Warn($"[SPTapes] could not drop {tapeId} from AudioTapesCollection: {ex.Message}");
             }
         }
     }

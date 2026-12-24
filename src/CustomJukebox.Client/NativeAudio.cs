@@ -390,7 +390,7 @@ internal static class NativeAudio
                 var byUri = MFCreateSourceReaderFromURL(uri, null, out reader);
                 if (byUri >= 0 && reader != null)
                 {
-                    Diag.Once($"[Jukebox] opened {Path.GetFileName(path)} through its escaped URL");
+                    Diag.Once($"[SPTapes] opened {Path.GetFileName(path)} through its escaped URL");
                     return reader;
                 }
 
@@ -406,7 +406,7 @@ internal static class NativeAudio
                 if (byCopy >= 0 && reader != null)
                 {
                     Diag.Once(
-                        $"[Jukebox] opened {Path.GetFileName(path)} from an ASCII copy: {copy}");
+                        $"[SPTapes] opened {Path.GetFileName(path)} from an ASCII copy: {copy}");
                     return reader;
                 }
 

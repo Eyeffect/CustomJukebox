@@ -71,7 +71,7 @@ internal static class RecorderStudyGuard
         }
         catch (Exception ex)
         {
-            Diag.Warn($"[Jukebox] could not stop the previous recorder operation: {ex.GetType().Name}: {ex.Message}");
+            Diag.Warn($"[SPTapes] could not stop the previous recorder operation: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -148,11 +148,11 @@ internal static class RecorderStudyGuard
         try
         {
             operation.Terminate();
-            Diag.Once($"[Jukebox] ended the recorder study operation ({reason})");
+            Diag.Once($"[SPTapes] ended the recorder study operation ({reason})");
         }
         catch (Exception ex)
         {
-            Diag.Warn($"[Jukebox] could not end the recorder study operation: {ex.GetType().Name}: {ex.Message}");
+            Diag.Warn($"[SPTapes] could not end the recorder study operation: {ex.GetType().Name}: {ex.Message}");
         }
     }
 

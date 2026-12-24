@@ -33,7 +33,7 @@ internal static class RecorderDropTargetPatch
             if (ModTape.IsModTape(dropped) || ModTape.IsModTape(__instance.Item))
             {
                 Diag.Drag(
-                    $"[Jukebox] drop target: {RecorderDrop.Describe(__instance.Item)} " +
+                    $"[SPTapes] drop target: {RecorderDrop.Describe(__instance.Item)} " +
                     $"<- {RecorderDrop.Describe(dropped)}");
             }
 
@@ -44,7 +44,7 @@ internal static class RecorderDropTargetPatch
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] drop target hook failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] drop target hook failed: {ex.GetType().Name}: {ex.Message}");
         }
 
         return true;
@@ -90,14 +90,14 @@ internal static class RecorderDropSourcePatch
             if (mod != null)
             {
                 Diag.Drag(
-                    $"[Jukebox] drag end: tape {CassetteBay.Short(mod)} over " +
+                    $"[SPTapes] drag end: tape {CassetteBay.Short(mod)} over " +
                     $"{(target != null ? RecorderDrop.Describe(target.Item) : "<no target>")} " +
                     $"/ cursor {(under != null ? RecorderDrop.Describe(under.Item) : "<none>")}");
             }
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] drop source hook failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] drop source hook failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -140,7 +140,7 @@ internal static class RecorderDropSourcePatch
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] cursor lookup failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] cursor lookup failed: {ex.GetType().Name}: {ex.Message}");
         }
 
         return null;
@@ -168,7 +168,7 @@ internal static class RecorderStopOperationHook
             {
                 if (RecorderPause.HasTape)
                 {
-                    Diag.Once("[Jukebox] stop operation ignored: not the local player's recorder");
+                    Diag.Once("[SPTapes] stop operation ignored: not the local player's recorder");
                 }
 
                 return true;
@@ -178,7 +178,7 @@ internal static class RecorderStopOperationHook
         }
         catch (Exception ex)
         {
-            Diag.Once($"[Jukebox] stop operation hook failed: {ex.GetType().Name}: {ex.Message}");
+            Diag.Once($"[SPTapes] stop operation hook failed: {ex.GetType().Name}: {ex.Message}");
         }
 
         return true;
