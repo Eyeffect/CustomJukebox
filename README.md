@@ -9,10 +9,6 @@ its label. The recorder plays the tape in the hideout and in raids.
 
 Vanilla tapes are not changed.
 
-SPTapes is the new name for Custom Jukebox. The plugin ID, tape item IDs, config
-and install folder names are unchanged, so existing music, settings, bought
-tapes and profiles keep working.
-
 ---
 
 ## Features
@@ -62,8 +58,8 @@ folder and overwrite the old files. Your music, settings and tapes are kept.
 
 Remove any mod tapes from your profile first. Then delete these files:
 
-- `BepInEx\plugins\CustomJukebox\CustomJukebox.Client.dll`
-- `SPT_Runtime\user\mods\CustomJukebox\CustomJukebox.Server.dll`
+- `BepInEx\plugins\SPTapes\SPTapes.Client.dll`
+- `SPT_Runtime\user\mods\SPTapes\SPTapes.Server.dll`
 
 Your music folder and settings are kept. You can delete them by hand after
 that.
@@ -75,7 +71,7 @@ that.
 Put your files in:
 
 ```
-<SPT folder>\BepInEx\plugins\CustomJukebox\tracks\
+<SPT folder>\BepInEx\plugins\SPTapes\tracks\
 ```
 
 After you add or remove files, restart the SPT server, then the game.
@@ -114,12 +110,12 @@ recorder, the tape goes with it.
 
 ## Settings
 
-Server settings: `<SPT folder>\SPT_Runtime\user\mods\CustomJukebox\config.json`
+Server settings: `<SPT folder>\SPT_Runtime\user\mods\SPTapes\config.json`
 (created on the first server start).
 
 ```json
 {
-  "TracksPath": "D:\\Games\\SPT-5.0-BE\\BepInEx\\plugins\\CustomJukebox\\tracks",
+  "TracksPath": "D:\\Games\\SPT-5.0-BE\\BepInEx\\plugins\\SPTapes\\tracks",
   "Price": 15000
 }
 ```
@@ -129,7 +125,7 @@ Server settings: `<SPT folder>\SPT_Runtime\user\mods\CustomJukebox\config.json`
 - `Price` is the Ragman price in roubles.
 - Restart the server after you change this file.
 
-Client settings: `<SPT folder>\BepInEx\config\com.eye.customjukebox.cfg`
+Client settings: `<SPT folder>\BepInEx\config\com.eye.sptapes.cfg`
 
 ```ini
 [General]
@@ -174,7 +170,7 @@ the game again.
 **I need logs for a bug report.**
 The mod only logs warnings and errors. Client warnings go to the BepInEx log
 (`<SPT folder>\BepInEx\LogOutput.log`) and to
-`<SPT folder>\BepInEx\plugins\CustomJukebox\sptapes-client.log`.
+`<SPT folder>\BepInEx\plugins\SPTapes\sptapes-client.log`.
 Server warnings are in the SPT server window and in
 `<SPT folder>\SPT_Runtime\user\logs\`.
 
@@ -195,5 +191,5 @@ Server warnings are in the SPT server window and in
 ## Build from source
 
 You need the .NET SDK and an SPT 5.0 install. Source code is in `src\`:
-the client is under `src\CustomJukebox.Client` and the server is under
-`src\CustomJukebox.Server`.
+the client is under `src\SPTapes.Client` and the server is under
+`src\SPTapes.Server`.

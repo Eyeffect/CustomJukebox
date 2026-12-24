@@ -4,7 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 
-namespace CustomJukebox.Audio;
+namespace SPTapes.Audio;
 
 /// <summary>
 /// The tag values a tape is named after. Any field may be empty; the caller
