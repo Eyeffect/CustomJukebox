@@ -90,9 +90,6 @@ internal static class ProfileTapeFixup
             }
         }
 
-        var moved = 0;
-        var details = string.Empty;
-
         foreach (var item in inventory.Items)
         {
             if (!JukeboxTapeIds.IsTape(item.Template))
@@ -121,14 +118,6 @@ internal static class ProfileTapeFixup
             // The old coordinates belong to the quest stash grid, not to the
             // stash; the placement pass below hands out a fresh free cell.
             item.Location = null;
-
-            moved++;
-            details += $" {item.Id}({(inQuestRaid ? "questRaid" : "questStash")})";
-        }
-
-        if (moved > 0)
-        {
-            JukeboxTapeIds.Log?.Info($"[CustomJukebox] moved {moved} tape(s) back to the stash:{details}");
         }
 
         RepairPlacement(inventory.Items, stashId);
@@ -165,9 +154,6 @@ internal static class ProfileTapeFixup
             Occupy(used, width, height, templates, item);
         }
 
-        var repaired = 0;
-        var stranded = 0;
-
         foreach (var item in items)
         {
             if (!IsInStash(item, stashId) || !JukeboxTapeIds.IsTape(item.Template))
@@ -187,7 +173,6 @@ internal static class ProfileTapeFixup
             var spot = FindFree(used, width, height, itemWidth, itemHeight);
             if (spot == null)
             {
-                stranded++;
                 JukeboxTapeIds.Log?.Warning(
                     $"[CustomJukebox] no free stash cell for tape {item.Id}, it stays unplaced");
                 continue;
@@ -202,14 +187,6 @@ internal static class ProfileTapeFixup
             });
 
             Occupy(used, width, height, spot.Value.X, spot.Value.Y, itemWidth, itemHeight);
-            repaired++;
-        }
-
-        if (repaired > 0 || stranded > 0)
-        {
-            JukeboxTapeIds.Log?.Info(
-                $"[CustomJukebox] stash placement: {repaired} tape(s) moved to a free cell, " +
-                $"{stranded} could not be placed (grid {width}x{height})");
         }
     }
 

@@ -98,14 +98,10 @@ public class JukeboxLoader : IOnLoad
             harmony.PatchAll(typeof(QuestStashRoutingPatch));
             harmony.PatchAll(typeof(QuestStashPlacementPatch));
             harmony.PatchAll(typeof(ProfileTapeFixup));
-            harmony.PatchAll(typeof(LocaleDeliveryCheck));
             harmony.PatchAll(typeof(HeldTapeSaveHook));
-            AppendModLog("[CustomJukebox] patches applied: routing, placement, fixup, locale, tape state");
-            _logger.Info("[CustomJukebox] quest stash routing patch applied");
         }
         catch (Exception ex)
         {
-            AppendModLog("[CustomJukebox] patch failed: " + ex.GetType().Name + ": " + ex.Message);
             _logger.Error("[CustomJukebox] could not apply the quest stash routing patch", ex);
         }
     }
@@ -126,8 +122,6 @@ public class JukeboxLoader : IOnLoad
                 JukeboxTapeIds.Register(pair.Key.ToString());
             }
         }
-
-        JukeboxTapeIds.LogRegistered();
     }
 
     private void Run()
@@ -158,7 +152,6 @@ public class JukeboxLoader : IOnLoad
         }
 
         var assort = trader.Assort;
-        var added = 0;
 
         foreach (var file in files)
         {
@@ -265,14 +258,7 @@ public class JukeboxLoader : IOnLoad
             AddTapeData(itemId, subtitleLines);
             AddTapeLocales(tapeId, transcript, subtitleLines);
             AddToAssort(assort, itemId, config.Price);
-            added++;
-            _logger.Info(
-                $"[CustomJukebox] tape ready: {title} ({tapeId}) " +
-                $"artist={tags.Artist ?? "-"} album={tags.Album ?? "-"}");
-            VerifyCreatedItem(itemId, nameKey, descriptionKey, transcriptKey);
         }
-
-        _logger.Success($"[CustomJukebox] {added} tape(s) added to Ragman's assort", null);
     }
 
     private sealed class TapeSubtitle
@@ -397,19 +383,12 @@ public class JukeboxLoader : IOnLoad
                 return;
             }
 
-            var before = template.Type;
             template.Type = "Item";
             if (template.Properties != null)
             {
                 template.Properties.QuestItem = false;
             }
 
-            var line =
-                $"[CustomJukebox] type {itemId}: {before} -> {template.Type} " +
-                $"questItem={template.Properties?.QuestItem} parent={template.Parent}";
-
-            _logger.Info(line);
-            AppendModLog(line);
             AllowTapesInSpecialAndSecureSlots(itemId);
         }
         catch (Exception ex)
@@ -426,7 +405,6 @@ public class JukeboxLoader : IOnLoad
     /// </summary>
     private void AllowTapesInSpecialAndSecureSlots(string itemId)
     {
-        var added = 0;
         try
         {
             var tape = new MongoId(itemId);
@@ -446,10 +424,9 @@ public class JukeboxLoader : IOnLoad
                     foreach (var filter in slot?.Properties?.Filters ?? Enumerable.Empty<SlotFilter>())
                     {
                         if (filter?.Filter != null
-                            && filter.Filter.Contains(JukeboxConst.RecorderNodeId)
-                            && filter.Filter.Add(tape))
+                            && filter.Filter.Contains(JukeboxConst.RecorderNodeId))
                         {
-                            added++;
+                            filter.Filter.Add(tape);
                         }
                     }
                 }
@@ -466,19 +443,17 @@ public class JukeboxLoader : IOnLoad
                 {
                     foreach (var filter in grid?.Properties?.Filters ?? Enumerable.Empty<GridFilter>())
                     {
-                        if (filter?.Filter != null && filter.Filter.Add(tape))
+                        if (filter?.Filter != null)
                         {
-                            added++;
+                            filter.Filter.Add(tape);
                         }
                     }
                 }
             }
-
-            AppendModLog($"[CustomJukebox] slot lists for {itemId}: {added} filter(s) now take the tape");
         }
         catch (Exception ex)
         {
-            AppendModLog($"[CustomJukebox] slot list change for {itemId} failed: {ex.Message}");
+            _logger.Warning($"[CustomJukebox] slot list change for {itemId} failed: {ex.Message}");
         }
     }
 
@@ -542,71 +517,6 @@ public class JukeboxLoader : IOnLoad
         }
 
         return false;
-    }
-
-    /// <summary>
-    /// The server console is not always captured in a log file, so the item type
-    /// result is also appended to a small file next to the mod assembly.
-    /// </summary>
-    private void AppendModLog(string line)
-    {
-        try
-        {
-            var dir = IOPath.GetDirectoryName(typeof(JukeboxLoader).Assembly.Location);
-            File.AppendAllText(IOPath.Combine(dir, "jukebox.log"), line + Environment.NewLine);
-        }
-        catch
-        {
-            // Logging must never stop the mod.
-        }
-    }
-
-    /// <summary>
-    /// Diagnostic: proves the created template is a plain, localized, playable
-    /// tape. Printed once per tape at startup.
-    /// </summary>
-    private void VerifyCreatedItem(string itemId, string nameKey, string descriptionKey, string transcriptKey)
-    {
-        try
-        {
-            if (!_templateTable.Items.TryGetValue(itemId, out var item) || item?.Properties == null)
-            {
-                _logger.Warning($"[CustomJukebox] verify {itemId}: template missing");
-                return;
-            }
-
-            var props = item.Properties;
-            var questConditions = props.QuestConditions?.Count() ?? 0;
-            var completableConditions = props.CompletableConditions?.Count() ?? 0;
-            var hasTapeEntry = _templateTable.Tapes?.Any(t => (string)t.Id == itemId) ?? false;
-            var handbookEntry = _templateTable.Handbook?.Items?
-                .FirstOrDefault(h => (string)h.Id == itemId);
-            var handbookParent = handbookEntry != null ? (string)handbookEntry.ParentId : "<none>";
-
-            var localeOk = false;
-            var first = _localeTable.Global?.Values.FirstOrDefault();
-            if (first != null)
-            {
-                var dict = first.Value;
-                localeOk = dict != null
-                    && dict.ContainsKey(nameKey)
-                    && dict.ContainsKey(descriptionKey)
-                    && dict.ContainsKey(transcriptKey)
-                    && dict.ContainsKey("TapesSubs/" + props.TapeID);
-            }
-
-            _logger.Info(
-                $"[CustomJukebox] verify {itemId}: questConditions={questConditions} " +
-                $"completableConditions={completableConditions} personal={props.Personal} " +
-                $"questItem={props.QuestItem} tapeId={props.TapeID} " +
-                $"subtitles={props.Subtitles} transcript={props.Transcript} " +
-                $"tapesEntry={hasTapeEntry} handbook={handbookEntry != null} handbookParent={handbookParent} " +
-                $"locale={localeOk} type={item.Type}");
-        }
-        catch (Exception ex)
-        {
-            _logger.Warning($"[CustomJukebox] verify failed: {ex.Message}");
-        }
     }
 
     private void AddToAssort(TraderAssort assort, string itemId, double price)

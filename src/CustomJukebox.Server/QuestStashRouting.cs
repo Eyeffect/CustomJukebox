@@ -39,11 +39,6 @@ internal static class JukeboxTapeIds
         !string.IsNullOrEmpty(templateId) && Ids.Contains(templateId);
 
     internal static IEnumerable<string> Snapshot => Ids;
-
-    internal static void LogRegistered()
-    {
-        Log?.Info($"[CustomJukebox] {Ids.Count} tape template(s) exempt from quest stash routing");
-    }
 }
 
 /// <summary>

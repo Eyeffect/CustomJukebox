@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace CustomJukebox.Client;
 
-[BepInPlugin("com.eye.customjukebox", "Custom Jukebox", "1.3.1")]
+[BepInPlugin("com.eye.customjukebox", "Custom Jukebox", "1.3.2")]
 public class JukeboxPlugin : BasePlugin
 {
     internal static ConfigEntry<bool> PlayFallback;
@@ -100,13 +100,6 @@ public class JukeboxPlugin : BasePlugin
                 Log.LogWarning($"[Jukebox] patch {patch.Name} not applied: {ex.GetType().Name}: {ex.Message}");
             }
         }
-
-        Log.LogInfo($"[Jukebox] loaded, tracks folder: {TrackCache.TracksFolder}");
-
-        // The log BepInEx keeps is rewritten across launches, so the build marker
-        // goes to the mod's own log as well: it says which build answered a test.
-        Diag.Always(
-            $"[Jukebox] {Diag.Build}: tape drop, carried tape playback, raid pause/resume, tape labels, recorder volume");
     }
 }
 
@@ -120,33 +113,20 @@ public class JukeboxBehaviour : MonoBehaviour
 
     private void Start()
     {
-        Watchdog.Start();
         TrackCache.Scan();
     }
 
     private void Update()
     {
-        Diag.Stage = "poll";
         TrackCache.Poll();
-
-        Diag.Stage = "study";
         RecorderStudyGuard.Tick();
-
-        Diag.Stage = "drop";
         RecorderDrop.Tick();
-
-        Diag.Stage = "bay";
         CassetteBay.Tick();
-
-        Diag.Stage = "raid";
         RaidDeck.Tick();
-
-        Diag.Stage = "pause";
         RecorderPause.Tick();
 
         // Reports go out on their own thread; this keeps it alive and replays a
         // journal the previous run could not send.
-        Diag.Stage = "tapes";
         HeldTapeState.Tick();
 
         // Raid scenes can rebuild the tape collection, and a clip that is missing
@@ -154,10 +134,7 @@ public class JukeboxBehaviour : MonoBehaviour
         if (UnityEngine.Time.time >= _nextKeep)
         {
             _nextKeep = UnityEngine.Time.time + 2f;
-            Diag.Stage = "keep";
             TrackCache.KeepRegistered();
         }
-
-        Diag.Stage = "idle";
     }
 }

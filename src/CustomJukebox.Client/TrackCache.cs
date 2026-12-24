@@ -288,10 +288,6 @@ internal static class TrackCache
                 Names[tapeId] = naming.Display;
             }
         }
-
-        Log?.LogInfo(
-            $"[Jukebox] indexed {SourceFiles.Count} track(s), " +
-            $"{Names.Count} named from tags, in {TracksFolder}");
     }
 
     /// <summary>
@@ -586,8 +582,6 @@ internal static class TrackCache
             }
 
             var elapsed = (int)((UnityEngine.Time.realtimeSinceStartup - started) * 1000f);
-            Log?.LogInfo(
-                $"[Jukebox] decoded {load.File} on demand for {reason} in {elapsed} ms");
             Diag.Always(
                 $"[Jukebox] decoded {load.File} on demand for {reason} in {elapsed} ms");
             return true;
@@ -708,7 +702,6 @@ internal static class TrackCache
             }
 
             clips.Add(clip);
-            Log?.LogInfo($"[Jukebox] registered clip with AudioTapesCollection: {name} (now {clips.Count})");
         }
         catch (Exception ex)
         {
@@ -900,10 +893,6 @@ internal static class TrackCache
             {
                 // already released
             }
-
-            Log?.LogInfo(
-                $"[Jukebox] released cached clip {pair.Key} ({bytes / (1024 * 1024)} MB), " +
-                $"cache now {total / (1024 * 1024)} MB");
         }
     }
 }

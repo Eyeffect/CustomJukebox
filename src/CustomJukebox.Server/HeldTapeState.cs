@@ -255,11 +255,6 @@ internal static class HeldTapeState
 
                 Reported[entry.RecorderId] = entry;
                 accepted++;
-
-                JukeboxTapeIds.Log?.Info(
-                    $"[CustomJukebox] tape state reported: recorder {entry.RecorderId} " +
-                    $"{(entry.Held ? HeldState : FreeState)} " +
-                    $"{entry.TrackKey} {entry.TapeItemId} ({entry.Seq})");
             }
 
             if (accepted > 0)
@@ -300,9 +295,6 @@ internal static class HeldTapeState
         {
             Reported[pair.Key] = pair.Value;
         }
-
-        JukeboxTapeIds.Log?.Info(
-            $"[CustomJukebox] tape state loaded from {MailboxFile}: {Reported.Count} recorder(s)");
     }
 
     /// <summary>The reported state, for the apply pass. Caller holds the gate.</summary>
@@ -363,18 +355,11 @@ internal static class HeldTapeState
         var ledger = ReadLedger(dir);
         var ledgerChanged = false;
 
-        var stamped = 0;
-        var cleared = 0;
-        var removed = 0;
-        var created = 0;
-        var waiting = 0;
-
         foreach (var entry in mailbox)
         {
             if (!byId.TryGetValue(entry.RecorderId, out var recorder) || recorder == null)
             {
                 // The recorder is not in this profile (yet): retried next time.
-                waiting++;
                 continue;
             }
 
@@ -385,7 +370,6 @@ internal static class HeldTapeState
                 var name = JukeboxTrackNames.NameFor(entry.TrackKey);
                 if (string.IsNullOrEmpty(name))
                 {
-                    waiting++;
                     continue;
                 }
 
@@ -397,10 +381,9 @@ internal static class HeldTapeState
                     // the one written last time.
                     if (applied != null
                         && applied.Held
-                        && !IsSameTape(applied, entry)
-                        && CreateTape(applied.TapeItemId, applied.TrackKey, stashId, items, byId))
+                        && !IsSameTape(applied, entry))
                     {
-                        created++;
+                        CreateTape(applied.TapeItemId, applied.TrackKey, stashId, items, byId);
                     }
 
                     ledger[entry.RecorderId] = Copy(entry);
@@ -409,10 +392,7 @@ internal static class HeldTapeState
 
                 // The stamp is written on every pass, not only when the state
                 // changed: it is what repairs a tag an item rebuild dropped.
-                if (SetTag(recorder, name))
-                {
-                    stamped++;
-                }
+                SetTag(recorder, name);
 
                 if (entry.TapeItemId != Dash
                     && byId.TryGetValue(entry.TapeItemId, out var tape)
@@ -421,7 +401,6 @@ internal static class HeldTapeState
                 {
                     items.Remove(tape);
                     byId.Remove(entry.TapeItemId);
-                    removed++;
                 }
 
                 continue;
@@ -432,10 +411,7 @@ internal static class HeldTapeState
                 continue;
             }
 
-            if (ClearTag(recorder))
-            {
-                cleared++;
-            }
+            ClearTag(recorder);
 
             // A hold that was never saved (the client played the tape and put it
             // back between two saves) reports the tape with an id the profile
@@ -445,14 +421,11 @@ internal static class HeldTapeState
             var present = entry.TapeItemId != Dash && byId.ContainsKey(entry.TapeItemId);
             if (!present)
             {
-                if (CreateTape(entry.TapeItemId, entry.TrackKey, stashId, items, byId))
-                {
-                    created++;
-                }
-                else if (entry.TapeItemId != Dash && entry.TrackKey != Dash)
+                if (!CreateTape(entry.TapeItemId, entry.TrackKey, stashId, items, byId)
+                    && entry.TapeItemId != Dash
+                    && entry.TrackKey != Dash)
                 {
                     // The template is unknown right now: try again next save.
-                    waiting++;
                     continue;
                 }
             }
@@ -464,14 +437,6 @@ internal static class HeldTapeState
         if (ledgerChanged)
         {
             WriteLedger(dir, ledger);
-        }
-
-        if (stamped + cleared + removed + created > 0)
-        {
-            JukeboxTapeIds.Log?.Info(
-                $"[CustomJukebox] tape state ({where}): {stamped} stamped, {cleared} cleared, " +
-                $"{removed} removed, {created} created" +
-                (waiting > 0 ? $", {waiting} waiting" : string.Empty));
         }
     }
 

@@ -8,21 +8,18 @@ using HarmonyLib;
 namespace CustomJukebox.Client;
 
 /// <summary>
-/// De-duplicated logging so a repeated UI event does not flood the log.
+/// Release logging: warnings only, copied to the mod's own log file. Normal
+/// operation writes nothing. Trace calls describe normal operation and are
+/// compiled out unless the build defines CUSTOMJUKEBOX_TRACE.
 /// </summary>
 internal static class Diag
 {
-    /// <summary>
-    /// Names this build in the log. BepInEx keeps one log file per install and
-    /// rewrites it on some launches, so a test can end up looking as if the mod
-    /// never ran; this line says which build wrote the rest of the file.
-    /// </summary>
-    internal const string Build = "1.3.1";
+    /// <summary>Names this build in the log header and in the trace build marker.</summary>
+    internal const string Build = "1.3.2";
 
     /// <summary>
     /// A log of our own, appended across launches. BepInEx rewrites its log when
-    /// the game starts, which loses the session that was just played and made a
-    /// drop report impossible to confirm after the fact.
+    /// the game starts, which would lose a warning from the session just played.
     /// </summary>
     private const long MaxLogBytes = 4L * 1024L * 1024L;
 
@@ -32,10 +29,8 @@ internal static class Diag
     private static bool _logOpened;
 
     /// <summary>
-    /// Messages already written. This is filled from the main thread, from the
-    /// watchdog and from the tape-state reporter at the same time, so it has to
-    /// be thread safe: a plain HashSet written by two threads at once can
-    /// corrupt its own buckets and throw inside the log call it was serving.
+    /// Messages already written. Filled from several threads at once, so it has
+    /// to be thread safe. Used only when tracing is compiled in.
     /// </summary>
     private static readonly ConcurrentDictionary<string, byte> Seen = new(StringComparer.Ordinal);
 
@@ -46,19 +41,8 @@ internal static class Diag
     /// </summary>
     private const int SeenLimit = 4096;
 
-    /// <summary>
-    /// What the main thread is doing right now. Written before each per-frame
-    /// step and read by <see cref="Watchdog"/>, which runs on its own thread:
-    /// if the game stops answering, the last value names the step it stopped in.
-    /// </summary>
-    private static volatile string _stage = "idle";
-
-    internal static string Stage
-    {
-        get => _stage;
-        set => _stage = value;
-    }
-
+    /// <summary>Trace: one line per distinct message. Compiled out in release builds.</summary>
+    [System.Diagnostics.Conditional("CUSTOMJUKEBOX_TRACE")]
     internal static void Once(string message)
     {
         if (string.IsNullOrEmpty(message))
@@ -77,29 +61,15 @@ internal static class Diag
         }
     }
 
+    /// <summary>Trace: one line every time. Compiled out in release builds.</summary>
+    [System.Diagnostics.Conditional("CUSTOMJUKEBOX_TRACE")]
     internal static void Always(string message) => Write("INFO", message);
 
+    /// <summary>Trace: a throttled drag endpoint. Compiled out in release builds.</summary>
+    [System.Diagnostics.Conditional("CUSTOMJUKEBOX_TRACE")]
+    internal static void Drag(string message) => Write("INFO", message);
+
     internal static void Warn(string message) => Write("WARN", message);
-
-    private static float _dragTime = -1000f;
-
-    /// <summary>
-    /// A drag endpoint on a mod tape. The player moves tapes around the stash
-    /// all the time, so this is throttled to one line a second; what it is for
-    /// is telling "no drop ever reached the mod" apart from "the drop was seen
-    /// and refused", which the old log could not.
-    /// </summary>
-    internal static void Drag(string message)
-    {
-        var now = UnityEngine.Time.unscaledTime;
-        if (now - _dragTime < 1f)
-        {
-            return;
-        }
-
-        _dragTime = now;
-        Write("INFO", message);
-    }
 
     private static void Write(string level, string message)
     {
@@ -186,59 +156,6 @@ internal static class Diag
         {
             _log = null;
             return null;
-        }
-    }
-}
-
-/// <summary>
-/// A background tick that keeps writing while the game's main thread is stuck.
-/// A frozen game produces no log output, which makes the freeze impossible to
-/// attribute afterwards; this thread does not need the main thread to run.
-/// </summary>
-internal static class Watchdog
-{
-    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(20);
-
-    private static bool _started;
-
-    internal static void Start()
-    {
-        if (_started)
-        {
-            return;
-        }
-
-        _started = true;
-
-        try
-        {
-            var thread = new System.Threading.Thread(Loop)
-            {
-                IsBackground = true,
-                Name = "CustomJukebox watchdog"
-            };
-
-            thread.Start();
-        }
-        catch (Exception ex)
-        {
-            Diag.Warn($"[Jukebox] watchdog not started: {ex.GetType().Name}: {ex.Message}");
-        }
-    }
-
-    private static void Loop()
-    {
-        while (true)
-        {
-            try
-            {
-                System.Threading.Thread.Sleep(Interval);
-                Diag.Always($"[Jukebox] heartbeat: main thread in '{Diag.Stage}'");
-            }
-            catch
-            {
-                // A logging failure must not end the watch.
-            }
         }
     }
 }

@@ -148,9 +148,9 @@ VolumePercent = 100
 ## Troubleshooting
 
 **Ragman does not sell my tape.**
-Check the file format and restart the server and the game. Look at the server
-log for a line with `[CustomJukebox]`. Make sure `TracksPath` points to the
-folder with your music.
+Check the file format and restart the server and the game. Look for a warning
+with `[CustomJukebox]` in the SPT server window. Make sure `TracksPath` points
+to the folder with your music.
 
 **A tape says "no tape" or has no name.**
 The file was removed from the music folder after you bought the tape. Put the
@@ -159,8 +159,8 @@ the file.
 
 **A tape is silent.**
 The first play decodes the file, so wait a moment and try again. Check that
-the format is supported. Look at the client log for a line with
-`failed to decode`.
+the format is supported. Look at `<SPT folder>\BepInEx\LogOutput.log` for a
+line with `failed to decode`.
 
 **A tape shows an old icon after an update.**
 The game keeps item icons on disk. Close the game, delete the `.png` files and
@@ -168,9 +168,11 @@ The game keeps item icons on disk. Close the game, delete the `.png` files and
 the game again.
 
 **I need logs for a bug report.**
-The client log is
+The mod only logs warnings and errors. Client warnings go to the BepInEx log
+(`<SPT folder>\BepInEx\LogOutput.log`) and to
 `<SPT folder>\BepInEx\plugins\CustomJukebox\jukebox-client.log`.
-The server log is in the SPT server window and in `SPT_Runtime\user\logs\`.
+Server warnings are in the SPT server window and in
+`<SPT folder>\SPT_Runtime\user\logs\`.
 
 ---
 

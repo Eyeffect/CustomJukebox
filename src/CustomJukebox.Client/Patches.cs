@@ -20,17 +20,9 @@ namespace CustomJukebox.Client;
 [HarmonyPatch(typeof(AudioTapesCollection), nameof(AudioTapesCollection.GetAudioClip))]
 internal static class AudioTapesCollectionPatch
 {
-    private static bool _loggedIntercept;
-
     [HarmonyPrefix]
     private static bool Prefix(string clipName, AudioTapesCollection __instance, ref AudioClip __result)
     {
-        if (!_loggedIntercept)
-        {
-            _loggedIntercept = true;
-            TrackCache.Log?.LogInfo($"[Jukebox] AudioTapesCollection.GetAudioClip intercepted (first call: '{clipName}')");
-        }
-
         // The collection's own Load() is inlined into this method, so this is the
         // earliest reliable point at which _clips exists and can be extended.
         // __instance matters: the object the game asks for clips is not always the
@@ -118,8 +110,6 @@ internal static class PlayTapeDiagnostics
         }
 
         var clip = source.clip;
-        TrackCache.Log?.LogInfo($"[Jukebox] PlayTape tapeId={tape.TapeId} clip={(clip != null ? clip.name : "<null>")}");
-
 
         if (clip != null || !JukeboxPlugin.PlayFallback.Value)
         {
@@ -145,7 +135,6 @@ internal static class PlayTapeDiagnostics
         {
             source.clip = ourClip;
             source.Play();
-            TrackCache.Log?.LogInfo($"[Jukebox] fallback playback started for {tape.TapeId}");
         }
     }
 
