@@ -1,7 +1,7 @@
 # Custom Jukebox
 
 Custom Jukebox turns your own audio files into tapes for the vanilla
-**Audio recorder** in Single Player Tarkov (SPT 5.0).
+**Audio recorder** in Single Player Tushonka (SPT 5.0).
 
 Drop music into a folder. Each file becomes a tape you can buy from Ragman.
 The tape uses a vanilla cassette shell, and the artist and title are printed on
@@ -180,8 +180,6 @@ The server log is in the SPT server window and in `SPT_Runtime\user\logs\`.
   position.
 - A tape can look like one of five vanilla cassette shells.
 - Each track plays for 20 minutes at most.
-- Only the pocket special slot and secure containers accept a mod tape. Other
-  containers with a fixed list do not.
 - A tape inside a recorder has no separate item. If the recorder is lost, the
   tape is lost.
 - Icon changes can need an icon cache clear. See **Troubleshooting**.
