@@ -12,13 +12,18 @@ using SPTarkov.Server.Core.Models.Spt.Tables;
 namespace SPTapes.Server;
 
 /// <summary>
-/// Template ids of every tape this mod has in the database. Registered once at
-/// startup, right after the tapes are created, and used by the routing patch
-/// below as well as by the profile fixup.
+/// Template ids of every tape this mod has in the database. The current ids
+/// come from the track files found this start; an older id with no current
+/// file is a removed tape. Used by the routing patch below and the profile fixup.
 /// </summary>
 internal static class SPTapesTapeIds
 {
     private static readonly HashSet<string> Ids = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Every tape template id this mod has ever created, read from the
+    /// tape id file on start. An id here that is not in <see cref="Ids"/> is a
+    /// tape whose track file was removed or renamed.</summary>
+    private static readonly HashSet<string> Historical = new(StringComparer.OrdinalIgnoreCase);
 
     internal static ISptLogger<SPTapesLoader> Log;
 
@@ -37,6 +42,36 @@ internal static class SPTapesTapeIds
 
     internal static bool IsTape(string templateId) =>
         !string.IsNullOrEmpty(templateId) && Ids.Contains(templateId);
+
+    internal static void RegisterHistorical(string itemId)
+    {
+        if (!string.IsNullOrEmpty(itemId))
+        {
+            Historical.Add(itemId);
+        }
+    }
+
+    internal static void SetHistorical(IEnumerable<string> ids)
+    {
+        Historical.Clear();
+        if (ids == null)
+        {
+            return;
+        }
+
+        foreach (var id in ids)
+        {
+            RegisterHistorical(id);
+        }
+    }
+
+    /// <summary>True when this id was a mod tape before and no track file makes it now.</summary>
+    internal static bool IsRemovedTape(string templateId) =>
+        !string.IsNullOrEmpty(templateId)
+        && Historical.Contains(templateId)
+        && !Ids.Contains(templateId);
+
+    internal static IEnumerable<string> HistoricalSnapshot => Historical;
 
     internal static IEnumerable<string> Snapshot => Ids;
 }
@@ -93,5 +128,3 @@ internal static class QuestStashPlacementPatch
         return true;
     }
 }
-
-

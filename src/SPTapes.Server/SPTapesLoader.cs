@@ -44,6 +44,8 @@ public class SPTapesLoader : IOnLoad
 
     private static readonly string[] Supported = { ".mp3", ".wav", ".flac", ".m4a", ".wma" };
 
+    private const string TapeIdsFile = "tape-ids.txt";
+
     public SPTapesLoader(
         CustomItemService customItemService,
         TradersTable tradersTable,
@@ -77,8 +79,17 @@ public class SPTapesLoader : IOnLoad
 
         try
         {
+            LoadKnownTapeIds();
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning($"[SPTapes] tape id list could not be read: {ex.Message}");
+        }
+
+        try
+        {
             Run();
-            RegisterTapeIds();
+            SaveKnownTapeIds();
         }
         catch (Exception ex)
         {
@@ -106,24 +117,6 @@ public class SPTapesLoader : IOnLoad
         }
     }
 
-    /// <summary>
-    /// Registers every tape template that carries our TapeID prefix, including
-    /// tapes created on earlier runs whose audio file has since been removed,
-    /// so already owned tapes are never swept into the quest stash.
-    /// </summary>
-    private void RegisterTapeIds()
-    {
-        foreach (var pair in _templateTable.Items)
-        {
-            var tapeId = pair.Value?.Properties?.TapeID;
-            if (!string.IsNullOrEmpty(tapeId)
-                && tapeId.StartsWith(SPTapesConst.TapeIdPrefix, StringComparison.Ordinal))
-            {
-                SPTapesTapeIds.Register(pair.Key.ToString());
-            }
-        }
-    }
-
     private void Run()
     {
         var config = LoadConfig();
@@ -138,9 +131,17 @@ public class SPTapesLoader : IOnLoad
             .OrderBy(f => IOPath.GetFileName(f), StringComparer.OrdinalIgnoreCase)
             .ToList();
 
+        // Every file in the folder counts as present, even when its template
+        // cannot be made later. Only the files that are gone count as removed.
+        foreach (var file in files)
+        {
+            SPTapesTapeIds.Register(SPTapesConst.TrackKey(IOPath.GetFileName(file)));
+        }
+
         if (files.Count == 0)
         {
-            _logger.Warning($"[SPTapes] no audio files in {tracks} - no tapes were added");
+            _logger.Warning(
+                $"[SPTapes] no audio files in {tracks} - no tapes added; owned tapes with missing files are removed");
             return;
         }
 
@@ -556,11 +557,168 @@ public class SPTapesLoader : IOnLoad
         assort.LoyalLevelItems[rowId] = 1;
     }
 
+    private static string ModDirectory
+    {
+        get
+        {
+            try
+            {
+                return IOPath.GetDirectoryName(typeof(SPTapesLoader).Assembly.Location);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Reads the ids of every tape template earlier starts created. An id that
+    /// no track file makes in this start is a missing tape.
+    /// </summary>
+    private void LoadKnownTapeIds()
+    {
+        var dir = ModDirectory;
+        if (dir == null)
+        {
+            return;
+        }
+
+        var path = IOPath.Combine(dir, TapeIdsFile);
+        if (!File.Exists(path))
+        {
+            return;
+        }
+
+        foreach (var line in File.ReadAllLines(path))
+        {
+            var id = line.Trim();
+            if (id.Length == 24)
+            {
+                SPTapesTapeIds.RegisterHistorical(id);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Saves every id this start uses, together with older ids that a profile
+    /// item or a recorder file still refers to. Other old ids are dropped, so
+    /// the file does not grow forever after many renames.
+    /// </summary>
+    private void SaveKnownTapeIds()
+    {
+        var dir = ModDirectory;
+        if (dir == null)
+        {
+            return;
+        }
+
+        try
+        {
+            var current = new HashSet<string>(
+                SPTapesTapeIds.Snapshot,
+                StringComparer.OrdinalIgnoreCase);
+            var all = new HashSet<string>(
+                SPTapesTapeIds.HistoricalSnapshot,
+                StringComparer.OrdinalIgnoreCase);
+            all.UnionWith(current);
+
+            var keep = ReadReferencedIds(dir, all, current);
+            SPTapesTapeIds.SetHistorical(keep);
+
+            var path = IOPath.Combine(dir, TapeIdsFile);
+            var temp = path + ".tmp";
+            File.WriteAllLines(temp, keep.OrderBy(id => id, StringComparer.OrdinalIgnoreCase));
+            File.Move(temp, path, true);
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning($"[SPTapes] tape id list write failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Returns the ids to keep: every current id, plus each old id that a
+    /// recorder file or a profile file still names. When the profiles folder
+    /// is missing or a file cannot be read, every id is kept.
+    /// </summary>
+    private HashSet<string> ReadReferencedIds(string dir, HashSet<string> all, HashSet<string> current)
+    {
+        var pending = new HashSet<string>(
+            all.Where(id => !current.Contains(id)),
+            StringComparer.OrdinalIgnoreCase);
+        if (pending.Count == 0)
+        {
+            return all;
+        }
+
+        var profiles = ProfileDirectory();
+        if (profiles == null)
+        {
+            return all;
+        }
+
+        try
+        {
+            foreach (var file in new[] { "held-tapes.txt", "held-tapes-applied.txt" })
+            {
+                var path = IOPath.Combine(dir, file);
+                if (File.Exists(path))
+                {
+                    var text = File.ReadAllText(path);
+                    pending.RemoveWhere(id => text.Contains(id, StringComparison.OrdinalIgnoreCase));
+                }
+            }
+
+            foreach (var file in Directory.EnumerateFiles(profiles, "*.json"))
+            {
+                if (pending.Count == 0)
+                {
+                    break;
+                }
+
+                var text = File.ReadAllText(file);
+                pending.RemoveWhere(id => text.Contains(id, StringComparison.OrdinalIgnoreCase));
+            }
+        }
+        catch (Exception ex)
+        {
+            // A read error must not drop ids we could not check.
+            _logger.Warning($"[SPTapes] tape id cleanup skipped: {ex.Message}");
+            return all;
+        }
+
+        all.ExceptWith(pending);
+        return all;
+    }
+
+    private static string GameRoot
+    {
+        get
+        {
+            var modDir = IOPath.GetDirectoryName(typeof(SPTapesLoader).Assembly.Location);
+            return IOPath.GetFullPath(IOPath.Combine(modDir, "..", "..", "..", ".."));
+        }
+    }
+
+    private static string ProfileDirectory()
+    {
+        try
+        {
+            var profiles = IOPath.Combine(GameRoot, "SPT_Runtime", "user", "profiles");
+            return Directory.Exists(profiles) ? profiles : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private SPTapesConfig LoadConfig()
     {
         // ...\SPT_Runtime\user\mods\SPTapes
         var modDir = IOPath.GetDirectoryName(typeof(SPTapesLoader).Assembly.Location);
-        var gameRoot = IOPath.GetFullPath(IOPath.Combine(modDir, "..", "..", "..", ".."));
+        var gameRoot = GameRoot;
         var configPath = IOPath.Combine(modDir, "config.json");
 
         var defaults = new SPTapesConfig

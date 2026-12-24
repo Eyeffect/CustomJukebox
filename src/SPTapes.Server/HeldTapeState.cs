@@ -365,6 +365,21 @@ internal static class HeldTapeState
 
             ledger.TryGetValue(entry.RecorderId, out var applied);
 
+            // The track file is gone. The stamp holds a name that is no longer
+            // known, so it is cleared without the IsOurs check. Mark the line
+            // applied so it is not retried on every save.
+            if (SPTapesTapeIds.IsRemovedTape(entry.TrackKey))
+            {
+                ClearTagForce(recorder);
+                if (IsNew(entry, applied))
+                {
+                    ledger[entry.RecorderId] = Copy(entry);
+                    ledgerChanged = true;
+                }
+
+                continue;
+            }
+
             if (entry.Held)
             {
                 var name = SPTapesTrackNames.NameFor(entry.TrackKey);
@@ -524,6 +539,16 @@ internal static class HeldTapeState
         item.Upd.Tag.Name = name;
         item.Upd.Tag.Color = 0;
         return true;
+    }
+
+    private static void ClearTagForce(Item item)
+    {
+        if (GetTag(item) == null)
+        {
+            return;
+        }
+
+        item.Upd.Tag.Name = null;
     }
 
     private static bool ClearTag(Item item)

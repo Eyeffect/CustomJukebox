@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Nodes;
 
 using HarmonyLib;
 
@@ -37,6 +38,10 @@ internal static class ProfileTapeFixup
     {
         try
         {
+            // A removed or renamed track file leaves an owned tape with no
+            // template. Remove that item before the client reads the profile.
+            RemoveMissingTapes(__result);
+
             // A recorder's stamp and the tape it carries come from the client's
             // state file, not from the save the client is about to read.
             HeldTapeState.Apply(__result, "load");
@@ -53,6 +58,7 @@ internal static class ProfileTapeFixup
     {
         try
         {
+            RemoveMissingTapes(profile);
             Relocate(profile);
         }
         catch (Exception ex)
@@ -227,6 +233,135 @@ internal static class ProfileTapeFixup
 
         return string.Empty;
     }
+
+    /// <summary>
+    /// Deletes every owned tape whose track file is gone. Only ids this mod
+    /// created before are touched, so items from other mods are safe. Child
+    /// items of a removed tape are removed with it. SPT moves a tape whose
+    /// template is gone into the disabled modded content before this runs, so
+    /// that list is cleaned too.
+    /// </summary>
+    private static void RemoveMissingTapes(SptProfile profile)
+    {
+        var items = profile?.CharacterData?.PmcData?.Inventory?.Items;
+        if (items != null)
+        {
+            RemoveMissingInventoryTapes(items);
+        }
+
+        RemoveMissingStoredTapes(profile);
+    }
+
+    private static void RemoveMissingInventoryTapes(List<Item> items)
+    {
+        var removed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var item in items)
+        {
+            if (item == null)
+            {
+                continue;
+            }
+
+            var template = (string)item.Template;
+            var id = (string)item.Id;
+            if (!SPTapesTapeIds.IsRemovedTape(template) || string.IsNullOrEmpty(id))
+            {
+                continue;
+            }
+
+            removed.Add(id);
+            LogRemoved(id, template);
+        }
+
+        if (removed.Count == 0)
+        {
+            return;
+        }
+
+        // A removed item takes its child items with it.
+        bool changed;
+        do
+        {
+            changed = false;
+            foreach (var item in items)
+            {
+                var parentId = item?.ParentId;
+                if (string.IsNullOrEmpty(parentId) || !removed.Contains(parentId))
+                {
+                    continue;
+                }
+
+                var id = (string)item.Id;
+                if (!string.IsNullOrEmpty(id) && removed.Add(id))
+                {
+                    changed = true;
+                }
+            }
+        }
+        while (changed);
+
+        items.RemoveAll(item => item != null && removed.Contains((string)item.Id));
+    }
+
+    /// <summary>
+    /// Removes owned tapes SPT stored in the disabled modded content because
+    /// their template no longer exists.
+    /// </summary>
+    private static void RemoveMissingStoredTapes(SptProfile profile)
+    {
+        var content = profile?.DisabledModdedContent;
+        if (content == null || content.Count == 0)
+        {
+            return;
+        }
+
+        if (content.TryGetValue("storedItems", out var node) && node is JsonArray stored)
+        {
+            for (var i = stored.Count - 1; i >= 0; i--)
+            {
+                if (stored[i] is not JsonObject entry || entry["items"] is not JsonArray items)
+                {
+                    continue;
+                }
+
+                for (var j = items.Count - 1; j >= 0; j--)
+                {
+                    if (items[j] is not JsonObject item)
+                    {
+                        continue;
+                    }
+
+                    var template = (string)item["_tpl"];
+                    if (!SPTapesTapeIds.IsRemovedTape(template))
+                    {
+                        continue;
+                    }
+
+                    LogRemoved((string)item["_id"], template);
+                    items.RemoveAt(j);
+                }
+
+                if (items.Count == 0)
+                {
+                    stored.RemoveAt(i);
+                }
+            }
+
+            if (stored.Count == 0)
+            {
+                content.Remove("storedItems");
+            }
+        }
+
+        if (content.Count == 0)
+        {
+            profile.DisabledModdedContent = null;
+        }
+    }
+
+    private static void LogRemoved(string id, string template) =>
+        SPTapesTapeIds.Log?.Warning($"[SPTapes] removing tape item {id} for missing track {template}");
 
     private static bool IsInStash(Item item, string stashId) =>
         item != null

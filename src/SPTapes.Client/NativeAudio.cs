@@ -81,11 +81,34 @@ internal static class NativeAudio
             while (offset + 8 <= bytes.Length)
             {
                 var id = Tag(bytes, offset);
-                var size = BitConverter.ToInt32(bytes, offset + 4);
+
+                // The size field is unsigned. A large value must end the scan,
+                // not wrap the offset and loop forever.
+                var size = BitConverter.ToUInt32(bytes, offset + 4);
                 var body = offset + 8;
 
-                if (id == "fmt " && body + 16 <= bytes.Length)
+                if (id == "data")
                 {
+                    // A shortened data chunk still decodes what is in the file.
+                    dataOffset = body;
+                    dataLength = (int)Math.Min((long)size, bytes.Length - body);
+                    break;
+                }
+
+                // Any other chunk that claims more bytes than the file has
+                // ends the scan.
+                if ((long)size > bytes.Length - body)
+                {
+                    break;
+                }
+
+                if (id == "fmt ")
+                {
+                    if (size < 16)
+                    {
+                        return false;
+                    }
+
                     format = BitConverter.ToUInt16(bytes, body);
                     channels = BitConverter.ToUInt16(bytes, body + 2);
                     sampleRate = BitConverter.ToInt32(bytes, body + 4);
@@ -93,34 +116,46 @@ internal static class NativeAudio
 
                     // WAVE_FORMAT_EXTENSIBLE: the real format is the first two
                     // bytes of the sub-format GUID at the end of the chunk.
-                    if (format == 0xFFFE && size >= 40 && body + 26 <= bytes.Length)
+                    if (format == 0xFFFE)
                     {
+                        if (size < 40)
+                        {
+                            return false;
+                        }
+
                         format = BitConverter.ToUInt16(bytes, body + 24);
                     }
                 }
-                else if (id == "data")
+
+                var next = (long)body + size + (size & 1);
+                if (next >= bytes.Length)
                 {
-                    dataOffset = body;
-                    dataLength = Math.Min(size, bytes.Length - body);
                     break;
                 }
 
-                offset = body + size + (size & 1);
+                offset = (int)next;
             }
 
-            if (dataOffset < 0 || channels <= 0 || sampleRate <= 0
+            if (dataOffset < 0 || channels <= 0 || channels > 8 || sampleRate <= 0
                 || (format != 1 && format != 3))
             {
                 return false;
             }
 
-            var bytesPerSample = bits / 8;
-            if (bytesPerSample <= 0)
+            var bitsOk = format == 3
+                ? (bits == 32 || bits == 64)
+                : (bits == 8 || bits == 16 || bits == 24 || bits == 32);
+            if (!bitsOk)
             {
                 return false;
             }
 
-            var frameCount = dataLength / (bytesPerSample * channels);
+            var bytesPerSample = bits / 8;
+            var frameSize = bytesPerSample * channels;
+
+            // Drop a partial frame so the loop never reads past the data.
+            dataLength -= dataLength % frameSize;
+            var frameCount = dataLength / frameSize;
             if (frameCount <= 0)
             {
                 return false;
@@ -265,6 +300,7 @@ internal static class NativeAudio
                 var samples = new float[1 << 18];
                 var count = 0;
                 var buffer = new byte[1 << 16];
+                var emptyReads = 0;
 
                 while (true)
                 {
@@ -286,8 +322,15 @@ internal static class NativeAudio
                             break;
                         }
 
+                        if (++emptyReads > 100)
+                        {
+                            throw new Exception("decoder stalled without data");
+                        }
+
                         continue;
                     }
+
+                    emptyReads = 0;
 
                     try
                     {

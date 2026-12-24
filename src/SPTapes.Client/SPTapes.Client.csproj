@@ -8,8 +8,17 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <BepDir>D:\Games\SPT-5.0-BE\BepInEx</BepDir>
+    <BepDir>D:\Games\SPT\BepInEx</BepDir>
+    <!-- BepInEx and SPT 5.0 run on .NET 10. The .NET 9 SDK cannot target
+         net10.0 directly, so the .NET 10 runtime assemblies are referenced by path. -->
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="$(NetCoreRoot)shared\Microsoft.NETCore.App\10.*\System.*.dll"
+               Exclude="$(NetCoreRoot)shared\Microsoft.NETCore.App\10.*\System.Native.dll;$(NetCoreRoot)shared\Microsoft.NETCore.App\10.*\System.Globalization.Native.dll;$(NetCoreRoot)shared\Microsoft.NETCore.App\10.*\System.IO.Compression.Native.dll;$(NetCoreRoot)shared\Microsoft.NETCore.App\10.*\System.Net.Security.Native.dll;$(NetCoreRoot)shared\Microsoft.NETCore.App\10.*\System.Security.Cryptography.Native.OpenSsl.dll" />
+    <Reference Include="$(NetCoreRoot)shared\Microsoft.NETCore.App\10.*\netstandard.dll" />
+  </ItemGroup>
 
   <ItemGroup>
     <Compile Include="..\Shared\AudioTags.cs" Link="AudioTags.cs" />
@@ -43,6 +52,34 @@
     </Reference>
     <Reference Include="Il2CppInterop.Common">
       <HintPath>$(BepDir)\core\Il2CppInterop.Common.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Il2Cppmscorlib">
+      <HintPath>$(BepDir)\interop\Il2Cppmscorlib.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Il2CppSystem.Core">
+      <HintPath>$(BepDir)\interop\Il2CppSystem.Core.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Sirenix.Serialization">
+      <HintPath>$(BepDir)\interop\Sirenix.Serialization.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Sirenix.Utilities">
+      <HintPath>$(BepDir)\interop\Sirenix.Utilities.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="BitPacking">
+      <HintPath>$(BepDir)\interop\BitPacking.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="ItemComponent.Types">
+      <HintPath>$(BepDir)\interop\ItemComponent.Types.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="ItemTemplate.Types">
+      <HintPath>$(BepDir)\interop\ItemTemplate.Types.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="Assembly-CSharp">
