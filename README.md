@@ -190,12 +190,6 @@ The server log is in the SPT server window and in `SPT_Runtime\user\logs\`.
 
 ## Build from source
 
-You need the .NET SDK and .NET 10 runtime, plus an SPT 5.0 install.
-
-```powershell
-.\build.ps1 -GamePath "D:\Games\SPT-5.0-BE"   # build both DLLs into build\
-.\package.ps1 -GamePath "D:\Games\SPT-5.0-BE" # make dist\CustomJukebox-<version>.zip
-```
-
-Source code is in `src\`. The client is under `src\CustomJukebox.Client` and
-the server is under `src\CustomJukebox.Server`.
+You need the .NET SDK and an SPT 5.0 install. Source code is in `src\`:
+the client is under `src\CustomJukebox.Client` and the server is under
+`src\CustomJukebox.Server`.
