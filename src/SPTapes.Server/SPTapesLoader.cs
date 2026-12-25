@@ -427,7 +427,7 @@ public class SPTapesLoader : IOnLoad
                         if (filter?.Filter != null
                             && filter.Filter.Contains(SPTapesConst.RecorderNodeId))
                         {
-                            filter.Filter.Add(tape);
+                            AddTapeToFilter(filter.Filter, tape);
                         }
                     }
                 }
@@ -446,7 +446,7 @@ public class SPTapesLoader : IOnLoad
                     {
                         if (filter?.Filter != null)
                         {
-                            filter.Filter.Add(tape);
+                            AddTapeToFilter(filter.Filter, tape);
                         }
                     }
                 }
@@ -456,6 +456,30 @@ public class SPTapesLoader : IOnLoad
         {
             _logger.Warning($"[SPTapes] slot list change for {itemId} failed: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// Adds a tape to a filter list only when the list is a real whitelist that
+    /// does not already accept every item. An empty filter allows anything, and a
+    /// filter holding the root Item node already accepts the tape because the tape
+    /// is parented to that node. Appending the tape to either would narrow the
+    /// container: SPT's bot loot placement only treats a grid as "any item" while
+    /// its filter is exactly the root Item node, so adding a tape there stops bots
+    /// from receiving any loot in their pockets, rigs and backpacks.
+    /// </summary>
+    private static void AddTapeToFilter(HashSet<MongoId> filter, MongoId tape)
+    {
+        if (filter == null || filter.Count == 0)
+        {
+            return;
+        }
+
+        if (filter.Contains(SPTapesConst.OrdinaryParentId) || filter.Contains(tape))
+        {
+            return;
+        }
+
+        filter.Add(tape);
     }
 
     /// <summary>The container templates that stay specific to one item type.</summary>

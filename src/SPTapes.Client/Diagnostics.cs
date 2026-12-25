@@ -15,7 +15,7 @@ namespace SPTapes.Client;
 internal static class Diag
 {
     /// <summary>Names this build in the log header and in the trace build marker.</summary>
-    internal const string Build = "1.4.0";
+    internal const string Build = "1.4.1";
 
     /// <summary>
     /// A log of our own, appended across launches. BepInEx rewrites its log when
